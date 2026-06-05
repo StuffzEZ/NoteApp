@@ -478,6 +478,67 @@ fn read_note_preview(root: &Path, rel: &str, max: usize) -> String {
     out
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct SearchMatch {
+    pub path: String,
+    pub title: String,
+    pub line: usize,
+    pub context: String,
+}
+
+#[tauri::command]
+fn search_notes(query: String, max_per_note: Option<usize>) -> Result<Vec<SearchMatch>, String> {
+    let root = ensure_root()?;
+    search_notes_in(&root, &query, max_per_note)
+}
+
+fn search_notes_in(root: &Path, query: &str, max_per_note: Option<usize>) -> Result<Vec<SearchMatch>, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(Vec::new());
+    }
+    let q_lc = q.to_lowercase();
+    let per_note_cap = max_per_note.unwrap_or(5);
+    let mut out = Vec::new();
+    let infos = walk_all(root)?;
+    for info in infos {
+        if info.is_dir { continue; }
+        let full = root.join(&info.path);
+        let raw = match fs::read_to_string(&full) { Ok(s) => s, Err(_) => continue };
+        let ext = full
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        let body = if ext == "noteapp" {
+            let (_, _, _, b) = parse_frontmatter(&raw);
+            b
+        } else {
+            raw
+        };
+        let mut count = 0;
+        for (idx, line) in body.lines().enumerate() {
+            if line.to_lowercase().contains(&q_lc) {
+                out.push(SearchMatch {
+                    path: info.path.clone(),
+                    title: info.title.clone(),
+                    line: idx + 1,
+                    context: line.trim().chars().take(200).collect(),
+                });
+                count += 1;
+                if count >= per_note_cap { break; }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn walk_all(root: &Path) -> Result<Vec<NoteInfo>, String> {
+    let mut out = Vec::new();
+    walk(root, root, &mut out)?;
+    Ok(out)
+}
+
 #[tauri::command]
 fn read_external_note(path: String) -> Result<NoteContent, String> {
     let p = PathBuf::from(&path);
@@ -684,6 +745,7 @@ pub fn run() {
             folder_info,
             read_about,
             list_notes_for_ai,
+            search_notes,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -863,6 +925,29 @@ mod tests {
         fs::write(root.join("b.md"), "# Hi\n\nbody").unwrap();
         let p2 = read_note_preview(&root, "b.md", 100);
         assert!(p2.starts_with("# Hi"));
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn search_notes_finds_lines_and_caps_per_note() {
+        let root = temp_root();
+        write_note_file(&root, "a.noteapp", "A", "first line\nsecond Foo line\nthird\nFOO again\n", None).unwrap();
+        write_note_file(&root, "b.noteapp", "B", "no match here\nFoo in second\n", None).unwrap();
+        write_note_file(&root, "c.md", "C", "FOO markdown", None).unwrap();
+        // search "FOO" (case-insensitive)
+        let results = search_notes_in(&root, "FOO", Some(2)).unwrap();
+        let total = results.len();
+        assert!(total >= 3, "expected at least 3 matches, got {total}");
+        for r in &results {
+            assert!(r.context.to_lowercase().contains("foo"));
+            assert!(r.line >= 1);
+        }
+        // empty query returns nothing
+        let empty = search_notes_in(&root, "   ", None).unwrap();
+        assert!(empty.is_empty());
+        // uncapped returns all matches
+        let all = search_notes_in(&root, "foo", None).unwrap();
+        assert!(all.len() >= total);
         fs::remove_dir_all(&root).ok();
     }
 }
