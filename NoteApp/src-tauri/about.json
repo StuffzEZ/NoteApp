@@ -1,0 +1,6 @@
+{
+  "name": "NoteApp",
+  "description": "A stylish, agentic notes taking app like Apple's notes app but for all devices! Made with Tauri.",
+  "author": "Stuf_y",
+  "default_extension": "noteapp"
+}

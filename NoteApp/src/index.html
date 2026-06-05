@@ -1,0 +1,2732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NoteApp</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            background-color: rgb(20, 20, 24);
+            color: rgb(230, 230, 235);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            overflow: hidden;
+        }
+        .app { display: flex; flex-direction: column; height: 100vh; }
+
+        .menubar {
+            display: flex;
+            align-items: stretch;
+            background-color: rgb(32, 32, 38);
+            border-bottom: 1px solid rgb(50, 50, 58);
+            flex-shrink: 0;
+            user-select: none;
+        }
+        .app-title { padding: 6px 12px; font-weight: bold; color: orange; align-self: center; }
+        .menu-item { position: relative; }
+        .menu-label {
+            display: block;
+            padding: 6px 10px;
+            cursor: default;
+            font-size: 13px;
+            color: rgb(230, 230, 235);
+        }
+        .menu-item:hover .menu-label,
+        .menu-item.open .menu-label,
+        .menubar.alt-active .menu-item .menu-label { background-color: rgb(55, 55, 65); }
+        .menu-item.open .menu-label { background-color: rgb(60, 60, 100); }
+        .menu-item .menu-label .accel { text-decoration: underline; }
+        .menu-dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            min-width: 240px;
+            background-color: rgb(38, 38, 46);
+            border: 1px solid rgb(70, 70, 80);
+            border-radius: 4px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+            padding: 4px 0;
+            z-index: 150;
+        }
+        .menu-dropdown.hidden { display: none; }
+        .menu-dropdown button {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            background: none;
+            border: none;
+            color: rgb(230, 230, 235);
+            text-align: left;
+            padding: 6px 16px 6px 24px;
+            cursor: pointer;
+            font-size: 13px;
+            gap: 24px;
+        }
+        .menu-dropdown button:hover:not(:disabled),
+        .menu-dropdown button.focused { background-color: rgb(60, 60, 100); }
+        .menu-dropdown button:disabled { color: rgb(110, 110, 120); cursor: default; }
+        .menu-dropdown .label { flex: 1; }
+        .menu-dropdown .shortcut { color: rgb(150, 150, 165); font-size: 12px; }
+        .menu-dropdown .menu-sep { height: 1px; background-color: rgb(60, 60, 70); margin: 4px 8px; }
+        .status { margin-left: auto; align-self: center; padding-right: 12px; font-size: 12px; color: rgb(160, 160, 170); }
+        .status.dirty { color: rgb(255, 180, 80); }
+        .status.saved { color: rgb(120, 200, 120); }
+
+        body.hide-sidebar .sidebar { display: none; }
+        body.hide-formatbar .formatbar { display: none; }
+
+        /* AI floating button */
+        .ai-fab {
+            position: fixed;
+            right: 20px;
+            bottom: 20px;
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background-color: rgb(70, 100, 200);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 22px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+            z-index: 90;
+        }
+        .ai-fab:hover { background-color: rgb(85, 120, 220); }
+
+        /* AI chat panel */
+        .ai-panel {
+            position: fixed;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 420px;
+            max-width: 100vw;
+            background-color: rgb(25, 25, 30);
+            border-left: 1px solid rgb(60, 60, 70);
+            display: flex;
+            flex-direction: column;
+            z-index: 95;
+            transform: translateX(100%);
+            transition: transform 0.18s ease-out;
+        }
+        .ai-panel.open { transform: translateX(0); }
+        .ai-panel-header {
+            display: flex;
+            align-items: center;
+            padding: 10px 14px;
+            background-color: rgb(32, 32, 38);
+            border-bottom: 1px solid rgb(50, 50, 58);
+        }
+        .ai-panel-header h3 { margin: 0; font-size: 14px; flex: 1; }
+        .ai-panel-header button {
+            background: none;
+            border: none;
+            color: rgb(200, 200, 210);
+            font-size: 16px;
+            cursor: pointer;
+            padding: 4px 8px;
+        }
+        .ai-panel-header button:hover { color: white; }
+        .ai-actions {
+            display: flex;
+            gap: 4px;
+            padding: 8px 10px;
+            background-color: rgb(28, 28, 34);
+            border-bottom: 1px solid rgb(50, 50, 58);
+            flex-wrap: wrap;
+        }
+        .ai-actions button {
+            background-color: rgb(45, 45, 55);
+            color: rgb(230, 230, 235);
+            border: 1px solid rgb(60, 60, 70);
+            padding: 4px 8px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .ai-actions button:hover:not(:disabled) { background-color: rgb(65, 65, 75); }
+        .ai-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .ai-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .ai-msg {
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            line-height: 1.45;
+            max-width: 90%;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .ai-msg.user { background-color: rgb(70, 100, 200); color: white; align-self: flex-end; }
+        .ai-msg.assistant { background-color: rgb(45, 45, 55); color: rgb(230, 230, 235); align-self: flex-start; }
+        .ai-msg.system { background-color: rgb(60, 50, 30); color: rgb(255, 220, 150); align-self: stretch; font-size: 12px; }
+        .ai-msg.error { background-color: rgb(100, 40, 40); color: rgb(255, 200, 200); align-self: stretch; }
+        .ai-msg pre { background-color: rgba(0,0,0,0.3); padding: 6px; border-radius: 4px; overflow-x: auto; font-size: 12px; }
+        .ai-input {
+            display: flex;
+            gap: 6px;
+            padding: 10px;
+            background-color: rgb(32, 32, 38);
+            border-top: 1px solid rgb(50, 50, 58);
+        }
+        .ai-input textarea {
+            flex: 1;
+            resize: none;
+            height: 40px;
+            background-color: rgb(20, 20, 24);
+            color: rgb(230, 230, 235);
+            border: 1px solid rgb(60, 60, 70);
+            border-radius: 4px;
+            padding: 8px;
+            font-size: 13px;
+            font-family: inherit;
+        }
+        .ai-input button {
+            background-color: rgb(70, 100, 200);
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .ai-input button:disabled { background-color: rgb(60, 60, 70); cursor: not-allowed; }
+        .ai-context-toggle { font-size: 11px; padding: 4px 6px; }
+
+        /* AI preview modal contents */
+        .ai-preview-section-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: rgb(150, 150, 165);
+            margin: 8px 0 4px;
+        }
+        .ai-preview-rendered {
+            background-color: rgb(30, 30, 36);
+            border-radius: 4px;
+            padding: 12px;
+            max-height: 360px;
+            overflow-y: auto;
+            font-size: 14px;
+            line-height: 1.55;
+        }
+        .ai-preview-rendered h1,
+        .ai-preview-rendered h2,
+        .ai-preview-rendered h3 { margin-top: 0.5em; margin-bottom: 0.3em; }
+        .ai-preview-rendered p { margin: 0.4em 0; }
+        .ai-preview-rendered img { max-width: 100%; height: auto; border-radius: 4px; }
+        .ai-preview-rendered pre { background-color: rgb(20, 20, 24); padding: 8px; border-radius: 4px; overflow-x: auto; font-size: 12px; }
+        .ai-preview-rendered code { background-color: rgb(20, 20, 24); padding: 1px 4px; border-radius: 3px; font-size: 0.9em; }
+        .ai-preview-rendered blockquote { border-left: 3px solid rgb(80, 80, 95); margin: 0.5em 0; padding: 0 0 0 10px; color: rgb(200, 200, 210); }
+        .ai-preview-rendered ul,
+        .ai-preview-rendered ol { padding-left: 1.4em; }
+        .ai-preview-old {
+            font-size: 12px;
+            color: rgb(170, 170, 180);
+            white-space: pre-wrap;
+            background-color: rgb(15, 15, 18);
+            border-radius: 4px;
+            padding: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .ai-action-list { list-style: none; padding: 0; margin: 0; }
+        .ai-action-item {
+            background-color: rgb(35, 35, 42);
+            border-radius: 4px;
+            padding: 8px 10px;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+        .ai-action-item .ai-act-icon {
+            display: inline-block;
+            font-weight: bold;
+            margin-right: 6px;
+            color: rgb(100, 160, 240);
+        }
+        .ai-action-item .ai-act-icon.create_folder { color: rgb(120, 200, 120); }
+        .ai-action-item .ai-act-icon.delete_note { color: rgb(220, 100, 100); }
+        .ai-action-item .ai-act-icon.move_note,
+        .ai-action-item .ai-act-icon.rename_note { color: rgb(230, 190, 100); }
+        .ai-action-item .ai-act-icon.apply_to_note { color: rgb(180, 130, 230); }
+        .ai-action-item .ai-act-detail {
+            margin-top: 4px;
+            font-size: 11px;
+            color: rgb(170, 170, 180);
+            white-space: pre-wrap;
+            font-family: monospace;
+        }
+        .ai-act-summary { color: rgb(210, 210, 220); }
+
+        /* Image drop overlay */
+        .drop-overlay {
+            position: absolute;
+            inset: 0;
+            background-color: rgba(70, 100, 200, 0.15);
+            border: 3px dashed rgb(70, 100, 200);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgb(100, 160, 240);
+            font-size: 18px;
+            font-weight: 600;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        /* Editor images */
+        #editor img { max-width: 100%; height: auto; border-radius: 4px; }
+
+        .body { display: flex; flex: 1; min-height: 0; }
+
+        .sidebar {
+            width: 240px;
+            background-color: rgb(28, 28, 34);
+            border-right: 1px solid rgb(50, 50, 58);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+        .sidebar input[type="text"] {
+            margin: 8px;
+            padding: 6px 8px;
+            background-color: rgb(20, 20, 24);
+            color: rgb(230, 230, 235);
+            border: 1px solid rgb(60, 60, 70);
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .sidebar-top { display: flex; align-items: center; gap: 4px; }
+        .sidebar-top input[type="text"] { flex: 0 0 140px; margin-right: 0; }
+        .sidebar-top .btn-group {
+            display: flex;
+            margin: 8px 8px 8px 0;
+            border: 1px solid rgb(60, 60, 70);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .sidebar-top .btn-group button {
+            margin: 0;
+            width: 32px; height: 32px;
+            padding: 0;
+            background-color: rgb(45, 45, 55);
+            color: rgb(230, 230, 235);
+            border: none;
+            border-radius: 0;
+            cursor: pointer;
+            font-size: 14px;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-right: 1px solid rgb(60, 60, 70);
+        }
+        .sidebar-top .btn-group button:last-child { border-right: none; }
+        .sidebar-top .btn-group button:hover { background-color: rgb(65, 65, 75); }
+        .sidebar-top .btn-group button:active { background-color: rgb(80, 80, 100); }
+        .sidebar-top .btn-group button svg {
+            width: 18px;
+            height: 18px;
+            fill: currentColor;
+            display: block;
+            pointer-events: none;
+        }
+        #tree { flex: 1; overflow-y: auto; padding: 4px 0; }
+
+        .tree-item {
+            display: flex;
+            align-items: center;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 13px;
+            user-select: none;
+        }
+        .tree-item:hover { background-color: rgb(45, 45, 55); }
+        .tree-item.active { background-color: rgb(60, 60, 100); }
+        .tree-item.folder { font-weight: 500; color: rgb(255, 200, 100); }
+        .tree-item .twisty { width: 14px; display: inline-block; text-align: center; }
+        .tree-item .icon { margin-right: 4px; }
+        .tree-item.selected { background-color: rgb(55, 55, 70); }
+        .tree-item .tree-hint {
+            margin-left: auto;
+            padding-left: 6px;
+            opacity: 0;
+            font-size: 11px;
+            color: rgb(150, 150, 165);
+        }
+        .tree-item:hover .tree-hint { opacity: 0.7; }
+        .tree-children { margin-left: 14px; }
+
+        .content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            background-color: rgb(20, 20, 24);
+        }
+        #title {
+            padding: 12px 16px;
+            font-size: 24px;
+            font-weight: bold;
+            background-color: transparent;
+            color: rgb(240, 240, 245);
+            border: none;
+            border-bottom: 1px solid rgb(50, 50, 58);
+            outline: none;
+        }
+        .formatbar {
+            display: flex;
+            gap: 4px;
+            padding: 6px 12px;
+            background-color: rgb(28, 28, 34);
+            border-bottom: 1px solid rgb(50, 50, 58);
+            flex-wrap: wrap;
+        }
+        .formatbar button {
+            background-color: rgb(45, 45, 55);
+            color: rgb(230, 230, 235);
+            border: 1px solid rgb(60, 60, 70);
+            padding: 4px 8px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+            min-width: 28px;
+        }
+        .formatbar button:hover { background-color: rgb(65, 65, 75); }
+
+        #editor {
+            flex: 1;
+            padding: 16px 20px;
+            overflow-y: auto;
+            outline: none;
+            font-size: 15px;
+            line-height: 1.6;
+        }
+        #editor:empty::before {
+            content: attr(data-placeholder);
+            color: rgb(100, 100, 110);
+            pointer-events: none;
+        }
+        #editor h1 { font-size: 28px; margin: 16px 0 8px; }
+        #editor h2 { font-size: 22px; margin: 14px 0 6px; }
+        #editor h3 { font-size: 18px; margin: 12px 0 6px; }
+        #editor h4, #editor h5, #editor h6 { margin: 10px 0 4px; }
+        #editor p { margin: 8px 0; }
+        #editor ul, #editor ol { margin: 8px 0; padding-left: 28px; }
+        #editor blockquote {
+            border-left: 3px solid rgb(80, 80, 100);
+            margin: 8px 0;
+            padding-left: 12px;
+            color: rgb(170, 170, 185);
+        }
+        #editor code {
+            background-color: rgb(40, 40, 50);
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 0.9em;
+        }
+        #editor pre {
+            background-color: rgb(30, 30, 38);
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+        #editor pre code { background: none; padding: 0; }
+        #editor a { color: rgb(100, 160, 240); }
+        #editor hr { border: none; border-top: 1px solid rgb(60, 60, 70); margin: 12px 0; }
+
+        /* Modal */
+        .modal {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+        .modal.hidden { display: none; }
+        .modal-card {
+            background-color: rgb(35, 35, 42);
+            color: rgb(230, 230, 235);
+            padding: 18px 22px;
+            border-radius: 8px;
+            min-width: 320px;
+            border: 1px solid rgb(60, 60, 70);
+        }
+        .modal-card h3 { margin: 0 0 12px; }
+        .modal-card label { display: block; margin-bottom: 10px; font-size: 13px; }
+        .modal-card input {
+            display: block;
+            width: 100%;
+            margin-top: 4px;
+            padding: 6px 8px;
+            background-color: rgb(20, 20, 24);
+            color: rgb(230, 230, 235);
+            border: 1px solid rgb(60, 60, 70);
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .modal-card textarea {
+            display: block;
+            width: 100%;
+            margin-top: 4px;
+            padding: 6px 8px;
+            background-color: rgb(20, 20, 24);
+            color: rgb(230, 230, 235);
+            border: 1px solid rgb(60, 60, 70);
+            border-radius: 4px;
+            font-size: 13px;
+            font-family: inherit;
+            resize: vertical;
+        }
+        .modal-card select {
+            display: block;
+            width: 100%;
+            margin-top: 4px;
+            padding: 6px 8px;
+            background-color: rgb(20, 20, 24);
+            color: rgb(230, 230, 235);
+            border: 1px solid rgb(60, 60, 70);
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+        .settings-section { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid rgb(60, 60, 70); }
+        .settings-section:last-of-type { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .settings-section-title { font-size: 12px; font-weight: 600; color: rgb(180, 180, 200); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+        #settings-ai-link { color: rgb(100, 160, 240); }
+        .modal-actions button.primary { background-color: rgb(70, 100, 200); border-color: rgb(70, 100, 200); }
+        .modal-actions button:hover { background-color: rgb(70, 70, 80); }
+        .modal-actions button.primary:hover { background-color: rgb(80, 110, 210); }
+
+        /* Context menu */
+        .ctx-menu {
+            position: fixed;
+            background-color: rgb(35, 35, 42);
+            border: 1px solid rgb(60, 60, 70);
+            border-radius: 6px;
+            padding: 4px 0;
+            min-width: 160px;
+            z-index: 200;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+        }
+        .ctx-menu.hidden { display: none; }
+        .ctx-menu button {
+            display: block;
+            width: 100%;
+            background: none;
+            border: none;
+            color: rgb(230, 230, 235);
+            text-align: left;
+            padding: 6px 14px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .ctx-menu button:hover { background-color: rgb(60, 60, 100); }
+        .ctx-menu .sep { height: 1px; background-color: rgb(60, 60, 70); margin: 4px 0; }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgb(40, 40, 50);
+            color: rgb(230, 230, 235);
+            padding: 10px 16px;
+            border-radius: 6px;
+            border: 1px solid rgb(60, 60, 70);
+            z-index: 300;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header class="menubar" id="menubar">
+            <span class="app-title">NoteApp</span>
+            <div class="menu-item" data-menu="file">
+                <span class="menu-label"><span class="accel">F</span>ile</span>
+                <div class="menu-dropdown hidden" role="menu">
+                    <button data-action="new" data-accel="N"><span class="label">New</span><span class="shortcut">Ctrl+N</span></button>
+                    <button data-action="open" data-accel="O"><span class="label">Open from file...</span><span class="shortcut">Ctrl+O</span></button>
+                    <button data-action="new-folder"><span class="label">New Folder...</span><span class="shortcut">Ctrl+Shift+N</span></button>
+                    <div class="menu-sep"></div>
+                    <button data-action="save" data-accel="S"><span class="label">Save</span><span class="shortcut">Ctrl+S</span></button>
+                    <button data-action="save-as"><span class="label">Save As...</span><span class="shortcut">Ctrl+Shift+S</span></button>
+                    <div class="menu-sep"></div>
+                    <button data-action="export-md"><span class="label">Export as Markdown...</span></button>
+                    <button data-action="export-noteapp"><span class="label">Export as .noteapp...</span></button>
+                    <div class="menu-sep"></div>
+                    <button data-action="settings"><span class="label">Settings...</span><span class="shortcut">Ctrl+,</span></button>
+                </div>
+            </div>
+            <div class="menu-item" data-menu="edit">
+                <span class="menu-label"><span class="accel">E</span>dit</span>
+                <div class="menu-dropdown hidden" role="menu">
+                    <button data-action="undo"><span class="label">Undo</span><span class="shortcut">Ctrl+Z</span></button>
+                    <button data-action="redo"><span class="label">Redo</span><span class="shortcut">Ctrl+Y</span></button>
+                    <div class="menu-sep"></div>
+                    <button data-action="cut"><span class="label">Cut</span><span class="shortcut">Ctrl+X</span></button>
+                    <button data-action="copy"><span class="label">Copy</span><span class="shortcut">Ctrl+C</span></button>
+                    <button data-action="paste"><span class="label">Paste</span><span class="shortcut">Ctrl+V</span></button>
+                    <button data-action="select-all"><span class="label">Select All</span><span class="shortcut">Ctrl+A</span></button>
+                </div>
+            </div>
+            <div class="menu-item" data-menu="view">
+                <span class="menu-label"><span class="accel">V</span>iew</span>
+                <div class="menu-dropdown hidden" role="menu">
+                    <button data-action="toggle-sidebar"><span class="label">Toggle Sidebar</span><span class="shortcut">Ctrl+Shift+B</span></button>
+                    <button data-action="toggle-formatbar"><span class="label">Toggle Format Bar</span><span class="shortcut">Ctrl+Shift+F</span></button>
+                </div>
+            </div>
+            <div class="menu-item" data-menu="help">
+                <span class="menu-label"><span class="accel">H</span>elp</span>
+                <div class="menu-dropdown hidden" role="menu">
+                    <button data-action="about"><span class="label">About NoteApp</span></button>
+                    <button data-action="report-bug"><span class="label">Report a Bug...</span></button>
+                    <div class="menu-sep"></div>
+                    <button data-action="view-github"><span class="label">View on GitHub</span></button>
+                </div>
+            </div>
+            <span id="status" class="status">No file open</span>
+        </header>
+        <div class="body">
+            <aside class="sidebar">
+                <div class="sidebar-top">
+                    <input id="search" type="text" placeholder="Search notes...">
+                    <div class="btn-group">
+                        <button id="btn-new-note" title="New Note (Ctrl+N)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>New Note</title><path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20M12,12V14H10V16H12V18H14V16H16V14H14V12H12Z" /></svg></button>
+                        <button id="btn-new-folder" title="New Folder (Ctrl+Shift+N)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>New Folder</title><path d="M22 8V13.81C21.39 13.46 20.72 13.22 20 13.09V8H4V18H13.09C13.04 18.33 13 18.66 13 19M20 18V15H18V18H15V20H18V23H20V20H23V18H20Z M4 4H10L12 6H20C21.1 6 22 6.89 22 8V13H20V8H4V18H13V20H4C2.89 20 2 19.1 2 18V6C2 4.89 2.89 4 4 4Z" /></svg></button>
+                    </div>
+                </div>
+                <div id="tree"></div>
+            </aside>
+            <main class="content">
+                <input id="title" type="text" placeholder="Title">
+                <div class="formatbar" id="formatbar">
+                    <button data-fmt="h1" title="Heading 1">H1</button>
+                    <button data-fmt="h2" title="Heading 2">H2</button>
+                    <button data-fmt="h3" title="Heading 3">H3</button>
+                    <span style="width:8px"></span>
+                    <button data-fmt="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+                    <button data-fmt="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+                    <button data-fmt="strike" title="Strikethrough"><s>S</s></button>
+                    <span style="width:8px"></span>
+                    <button data-fmt="ul" title="Bulleted list">&bull; List</button>
+                    <button data-fmt="ol" title="Numbered list">1. List</button>
+                    <button data-fmt="quote" title="Blockquote">&gt;</button>
+                    <button data-fmt="code" title="Inline code">{}</button>
+                    <button data-fmt="pre" title="Code block">&lt;/&gt;</button>
+                    <button data-fmt="link" title="Insert link">Link</button>
+                    <button data-fmt="hr" title="Horizontal rule">&mdash;</button>
+                    <button data-fmt="image" title="Insert image">🖼</button>
+                    <input type="file" id="image-input" accept="image/*" multiple hidden>
+                </div>
+                <div id="editor" contenteditable="true" spellcheck="true" data-placeholder="Start writing..."></div>
+            </main>
+        </div>
+    </div>
+
+    <div id="modal" class="modal hidden">
+        <div class="modal-card">
+            <h3 id="modal-title">Save Note</h3>
+            <label>Name<input id="modal-name" type="text" placeholder="My Note"></label>
+            <label>Folder (optional)<input id="modal-folder" type="text" placeholder="Work/Projects"></label>
+            <div class="modal-actions">
+                <button id="modal-cancel">Cancel</button>
+                <button id="modal-ok" class="primary">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="folder-modal" class="modal hidden">
+        <div class="modal-card">
+            <h3>New Folder</h3>
+            <label>Path<input id="folder-modal-path" type="text" placeholder="Work/Projects"></label>
+            <div class="modal-actions">
+                <button id="folder-modal-cancel">Cancel</button>
+                <button id="folder-modal-ok" class="primary">Create</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="settings-modal" class="modal hidden">
+        <div class="modal-card" style="min-width: 480px; max-width: 600px;">
+            <h3>Settings</h3>
+            <div class="settings-section">
+                <div class="settings-section-title">AI Assistant (OpenRouter)</div>
+                <label>API key
+                    <input id="settings-ai-key" type="password" placeholder="sk-or-..." autocomplete="off">
+                </label>
+                <label>Model
+                    <input id="settings-ai-model" type="text" placeholder="google/gemma-4-31b-it:free">
+                </label>
+                <div style="font-size: 11px; color: rgb(150,150,160); margin-top: 4px;">
+                    Get a free key at <a href="#" id="settings-ai-link">openrouter.ai/keys</a>. Leave blank to disable the AI assistant.
+                    <div style="margin-top: 4px;">
+                        Or use <code>openrouter/free</code> to auto-pick any available free model.
+                        See <a href="#" id="settings-ai-free-link">all free models</a>.
+                    </div>
+                </div>
+                <div style="margin-top: 8px;">
+                    <button id="settings-ai-test" style="font-size: 12px;">Test connection</button>
+                    <span id="settings-ai-test-result" style="font-size: 12px; margin-left: 8px;"></span>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button id="settings-cancel">Cancel</button>
+                <button id="settings-ok" class="primary">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="about-modal" class="modal hidden">
+        <div class="modal-card" style="min-width: 360px;">
+            <h3 id="about-name">NoteApp</h3>
+            <p id="about-description" style="font-size: 13px; color: rgb(190,190,200); white-space: pre-wrap;"></p>
+            <div style="font-size: 12px; color: rgb(150,150,160); margin-top: 4px;">
+                <div>Version: <span id="about-version">—</span></div>
+                <div>Author: <span id="about-author"></span></div>
+                <div>Default extension: <span id="about-ext"></span></div>
+                <div>Notes directory: <span id="about-dir"></span></div>
+            </div>
+            <div class="modal-actions">
+                <button id="about-close" class="primary">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="bug-modal" class="modal hidden">
+        <div class="modal-card" style="min-width: 520px; max-width: 720px;">
+            <h3>Report a Bug</h3>
+            <label>Title<input id="bug-title" type="text" placeholder="Briefly describe the issue"></label>
+            <label>What happened?<textarea id="bug-what" rows="3" placeholder="Describe what went wrong"></textarea></label>
+            <label>Steps to reproduce<textarea id="bug-steps" rows="3" placeholder="1. Open the app\n2. Click...\n3. See error"></textarea></label>
+            <label>Expected behaviour<textarea id="bug-expected" rows="2"></textarea></label>
+            <details style="margin-top: 8px; font-size: 12px; color: rgb(170,170,180);">
+                <summary style="cursor: pointer;">Include system info (click to expand)</summary>
+                <pre id="bug-sysinfo" style="background-color: rgb(20,20,24); padding: 8px; border-radius: 4px; margin-top: 6px; font-size: 11px; white-space: pre-wrap;"></pre>
+            </details>
+            <div class="modal-actions">
+                <button id="bug-cancel">Cancel</button>
+                <button id="bug-copy">Copy report</button>
+                <button id="bug-open" class="primary">Open GitHub</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="ai-preview-modal" class="modal hidden">
+        <div class="modal-card" style="min-width: 620px; max-width: 820px; max-height: 84vh; display: flex; flex-direction: column;">
+            <h3 id="ai-preview-title">AI Suggestion</h3>
+            <p id="ai-preview-explanation" style="font-size: 13px; color: rgb(190,190,200); margin: 4px 0 0; white-space: pre-wrap;"></p>
+            <div id="ai-preview-body" style="flex: 1; overflow-y: auto; margin-top: 12px; padding: 4px; background-color: rgb(20,20,24); border-radius: 6px; min-height: 80px;"></div>
+            <div class="modal-actions" style="margin-top: 12px;">
+                <button id="ai-preview-cancel">Cancel</button>
+                <button id="ai-preview-apply" class="primary">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <button class="ai-fab" id="ai-fab" title="AI Assistant">✦</button>
+
+    <div class="ai-panel" id="ai-panel">
+        <div class="ai-panel-header">
+            <h3>AI Assistant</h3>
+            <button id="ai-clear" title="Clear chat">⌫</button>
+            <button id="ai-close" title="Close">✕</button>
+        </div>
+        <div class="ai-actions">
+            <button data-ai-action="rewrite">Rewrite</button>
+            <button data-ai-action="summarize">Summarize</button>
+            <button data-ai-action="continue">Continue</button>
+            <button data-ai-action="organize">Organize</button>
+            <button data-ai-action="fix-grammar">Fix grammar</button>
+            <label class="ai-context-toggle"><input type="checkbox" id="ai-use-context" checked> Use current note</label>
+        </div>
+        <div class="ai-messages" id="ai-messages"></div>
+        <div class="ai-input">
+            <textarea id="ai-text" placeholder="Ask the AI..." rows="1"></textarea>
+            <button id="ai-send">Send</button>
+        </div>
+    </div>
+
+    <div id="ctx-menu" class="ctx-menu hidden"></div>
+
+    <script>
+    /* ============================================================
+       NoteApp frontend
+       ============================================================ */
+
+    const { invoke } = window.__TAURI__.core;
+    // Call dialog plugin commands directly so we don't depend on the
+    // plugin's IIFE being auto-injected alongside the core __TAURI__ global.
+    const openDialog = (options) => invoke('plugin:dialog|open', { options });
+    const saveDialog = (options) => invoke('plugin:dialog|save', { options });
+    const nativeConfirm = (message) => invoke('plugin:dialog|message', {
+        message, kind: 'warning', buttons: 'OkCancel',
+    })
+        .then(r => r === 'Ok')
+        .catch(() => window.confirm(message));
+    const nativeAlert = (message) => invoke('plugin:dialog|message', { message, kind: 'info' })
+        .catch(() => window.alert(message));
+
+    /* ---------- State ---------- */
+    const state = {
+        currentPath: null,        // string | null  (path within notes root)
+        currentTitle: '',
+        currentBody: '',
+        dirty: false,
+        notes: [],
+        expanded: new Set(),      // folder paths that are expanded
+        contextTarget: null,      // NoteInfo for context menu
+        treeSelection: null,      // NoteInfo for the currently-selected tree row
+        search: '',
+    };
+
+    /* ---------- DOM refs ---------- */
+    const $ = (id) => document.getElementById(id);
+    const titleInput = $('title');
+    const editor = $('editor');
+    const statusEl = $('status');
+    const treeEl = $('tree');
+    const modal = $('modal');
+    const modalName = $('modal-name');
+    const modalFolder = $('modal-folder');
+    const ctxMenu = $('ctx-menu');
+    const searchInput = $('search');
+
+    /* ============================================================
+       Markdown <-> HTML conversion
+       ============================================================ */
+
+    const MD_SPECIAL = /([\\`*_{}\[\]()#+\-.!|>])/g;
+    function escapeHtml(s) {
+        return s.replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+    }
+    function escapeMd(s) {
+        return s.replace(/([\\`*_{}\[\]])/g, '\\$1');
+    }
+    function escapeAttr(s) {
+        return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    }
+
+    function mdToHtml(md) {
+        if (!md) return '';
+        const lines = md.replace(/\r\n?/g, '\n').split('\n');
+        const out = [];
+        let i = 0;
+        let inList = null; // 'ul' | 'ol'
+        let inQuote = false;
+        let inCode = false;
+        let codeBuf = [];
+        let codeLang = '';
+        let quoteBuf = [];
+        let paraBuf = [];
+
+        function flushPara() {
+            if (paraBuf.length) {
+                out.push('<p>' + inlineMd(paraBuf.join(' ')) + '</p>');
+                paraBuf = [];
+            }
+        }
+        function flushList() {
+            if (inList) {
+                out.push(`</${inList}>`);
+                inList = null;
+            }
+        }
+        function flushQuote() {
+            if (inQuote) {
+                out.push('<blockquote>' + quoteBuf.map(l => inlineMd(l)).join('<br>') + '</blockquote>');
+                quoteBuf = [];
+                inQuote = false;
+            }
+        }
+        function flushAll() {
+            flushPara(); flushList(); flushQuote();
+        }
+
+        while (i < lines.length) {
+            const line = lines[i];
+
+            // fenced code
+            if (line.startsWith('```')) {
+                flushAll();
+                inCode = true;
+                codeLang = line.slice(3).trim();
+                codeBuf = [];
+                i++;
+                while (i < lines.length && !lines[i].startsWith('```')) {
+                    codeBuf.push(lines[i]);
+                    i++;
+                }
+                i++; // skip closing fence
+                const langAttr = codeLang ? ` data-lang="${escapeAttr(codeLang)}"` : '';
+                out.push(`<pre${langAttr}><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`);
+                inCode = false;
+                continue;
+            }
+            if (inCode) { codeBuf.push(line); i++; continue; }
+
+            // blank
+            if (!line.trim()) {
+                flushAll();
+                i++;
+                continue;
+            }
+
+            // heading
+            const h = /^(#{1,6})\s+(.*)$/.exec(line);
+            if (h) {
+                flushAll();
+                out.push(`<h${h[1].length}>${inlineMd(h[2])}</h${h[1].length}>`);
+                i++;
+                continue;
+            }
+
+            // hr
+            if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(line)) {
+                flushAll();
+                out.push('<hr>');
+                i++;
+                continue;
+            }
+
+                // blockquote
+            if (line.startsWith('>')) {
+                flushList(); flushPara();
+                inQuote = true;
+                quoteBuf.push(line.replace(/^>\s?/, ''));
+                i++;
+                continue;
+            }
+
+            // list
+            const ul = /^\s*[-*+]\s+(.*)$/.exec(line);
+            const ol = /^\s*\d+\.\s+(.*)$/.exec(line);
+            if (ul || ol) {
+                flushPara(); flushQuote();
+                const kind = ul ? 'ul' : 'ol';
+                if (inList && inList !== kind) flushList();
+                if (!inList) {
+                    out.push(`<${kind}>`);
+                    inList = kind;
+                }
+                out.push('<li>' + inlineMd((ul || ol)[1]) + '</li>');
+                i++;
+                continue;
+            }
+
+            // paragraph
+            flushList(); flushQuote();
+            paraBuf.push(line.trim());
+            i++;
+        }
+        flushAll();
+        return out.join('\n');
+    }
+
+    function inlineMd(text) {
+        let s = escapeHtml(text);
+        // inline code first to protect content
+        s = s.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`);
+        // images: ![alt](url)
+        s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, u) =>
+            `<img src="${escapeAttr(u)}" alt="${escapeAttr(alt)}">`);
+        // links
+        s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) =>
+            `<a href="${escapeAttr(u)}">${t}</a>`);
+        // bold (must come before italic)
+        s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+        // italic
+        s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+        s = s.replace(/(^|[^_])_([^_]+)_/g, '$1<em>$2</em>');
+        // strikethrough
+        s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+        return s;
+    }
+
+    function htmlToMd(root) {
+        const blocks = [];
+        function walkInline(node) {
+            let out = '';
+            for (const child of node.childNodes) {
+                if (child.nodeType === Node.TEXT_NODE) {
+                    out += escapeMd(child.nodeValue);
+                } else if (child.nodeType === Node.ELEMENT_NODE) {
+                    const tag = child.tagName.toLowerCase();
+                    const inner = walkInline(child);
+                    switch (tag) {
+                        case 'strong': case 'b': out += `**${inner}**`; break;
+                        case 'em': case 'i': out += `*${inner}*`; break;
+                        case 'del': case 's': case 'strike': out += `~~${inner}~~`; break;
+                        case 'code': out += `\`${child.textContent}\``; break;
+                        case 'a': {
+                            const href = child.getAttribute('href') || '';
+                            out += `[${inner}](${href})`;
+                            break;
+                        }
+                        case 'img': {
+                            const src = child.getAttribute('src') || '';
+                            const alt = child.getAttribute('alt') || '';
+                            out += `![${alt}](${src})`;
+                            break;
+                        }
+                        case 'br': out += '  \n'; break;
+                        default: out += inner;
+                    }
+                }
+            }
+            return out;
+        }
+        function walkBlock(node) {
+            for (const child of node.childNodes) {
+                if (child.nodeType === Node.TEXT_NODE) {
+                    const t = child.nodeValue.trim();
+                    if (t) blocks.push({ kind: 'p', text: t });
+                    continue;
+                }
+                if (child.nodeType !== Node.ELEMENT_NODE) continue;
+                const tag = child.tagName.toLowerCase();
+                if (tag === 'img') {
+                    const src = child.getAttribute('src') || '';
+                    const alt = child.getAttribute('alt') || '';
+                    if (src) blocks.push({ kind: 'tight', text: `![${alt}](${src})` });
+                    continue;
+                }
+                if (/^h[1-6]$/.test(tag)) {
+                    const level = Number(tag[1]);
+                    blocks.push({ kind: 'p', text: '#'.repeat(level) + ' ' + walkInline(child).trim() });
+                } else if (tag === 'p' || tag === 'div') {
+                    const text = walkInline(child).trim();
+                    if (text) blocks.push({ kind: 'p', text });
+                } else if (tag === 'ul' || tag === 'ol') {
+                    const marker = tag === 'ul' ? '-' : '1.';
+                    const items = [];
+                    for (const li of child.children) {
+                        if (li.tagName.toLowerCase() === 'li') {
+                            items.push(`${marker} ${walkInline(li).trim()}`);
+                        }
+                    }
+                    if (items.length) blocks.push({ kind: 'tight', text: items.join('\n') });
+                } else if (tag === 'blockquote') {
+                    const inner = walkInline(child).trim();
+                    const lines = inner.split('\n').map(l => '> ' + l).join('\n');
+                    blocks.push({ kind: 'p', text: lines });
+                } else if (tag === 'pre') {
+                    const codeEl = child.querySelector('code') || child;
+                    blocks.push({ kind: 'pre', text: '```\n' + codeEl.textContent.replace(/\n$/, '') + '\n```' });
+                } else if (tag === 'hr') {
+                    blocks.push({ kind: 'hr', text: '---' });
+                } else {
+                    walkBlock(child);
+                }
+            }
+        }
+        walkBlock(root);
+        const out = [];
+        for (let i = 0; i < blocks.length; i++) {
+            const cur = blocks[i];
+            const prev = i > 0 ? blocks[i - 1] : null;
+            if (out.length) {
+                if (cur.kind === 'pre' || cur.kind === 'hr' || prev.kind === 'pre' || prev.kind === 'hr') {
+                    out.push('\n' + cur.text);
+                } else if (cur.kind === 'tight' || prev.kind === 'tight') {
+                    out.push('\n' + cur.text);
+                } else {
+                    out.push('\n\n' + cur.text);
+                }
+            } else {
+                out.push(cur.text);
+            }
+        }
+        return out.join('').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+    }
+
+    /* ============================================================
+       Status / dirty tracking
+       ============================================================ */
+    function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.className = 'status' + (kind ? ' ' + kind : '');
+    }
+    function markDirty() {
+        state.dirty = true;
+        setStatus('Unsaved changes', 'dirty');
+    }
+    function markSaved(label) {
+        state.dirty = false;
+        setStatus(label || 'Saved', 'saved');
+    }
+
+    /* ============================================================
+       Sidebar / tree
+       ============================================================ */
+    function buildTree(notes, expanded, search) {
+        const root = { name: '', children: {}, notes: [] };
+        const searchLc = search.toLowerCase();
+        for (const n of notes) {
+            if (search) {
+                const hay = (n.title + ' ' + n.path).toLowerCase();
+                if (!hay.includes(searchLc)) continue;
+            }
+            const parts = n.path.split('/').filter(Boolean);
+            if (n.is_dir) {
+                let cur = root;
+                for (let i = 0; i < parts.length - 1; i++) {
+                    const p = parts[i];
+                    cur.children[p] = cur.children[p] || { name: p, children: {}, notes: [] };
+                    cur = cur.children[p];
+                }
+                const last = parts[parts.length - 1];
+                cur.children[last] = cur.children[last] || { name: last, children: {}, notes: [] };
+            } else {
+                const isNoteFile = /\.(noteapp|md)$/i.test(n.path);
+                const parts2 = n.path.split('/');
+                const fileName = parts2.pop();
+                let cur = root;
+                for (const p of parts2) {
+                    cur.children[p] = cur.children[p] || { name: p, children: {}, notes: [] };
+                    cur = cur.children[p];
+                }
+                cur.notes.push({ ...n, display: n.title });
+            }
+        }
+
+        function renderNode(node, depth, fullPath) {
+            const folderNames = Object.keys(node.children).sort((a, b) =>
+                a.toLowerCase().localeCompare(b.toLowerCase()));
+            const allNotes = [...node.notes].sort((a, b) =>
+                a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
+
+            const frag = document.createDocumentFragment();
+
+            for (const fname of folderNames) {
+                const child = node.children[fname];
+                const childPath = (fullPath ? fullPath + '/' : '') + fname;
+                const isOpen = expanded.has(childPath) || (search && ''); // expand during search
+                const div = document.createElement('div');
+                div.className = 'tree-item folder';
+                div.style.paddingLeft = (4 + depth * 12) + 'px';
+                div.dataset.path = childPath;
+                div.innerHTML = `<span class="twisty">${isOpen ? '▾' : '▸'}</span><span class="icon"></span><span class="label"></span>`;
+                div.querySelector('.label').textContent = fname;
+                div.title = childPath + '\n(right-click for options)';
+                const hint = document.createElement('span');
+                hint.className = 'tree-hint';
+                hint.textContent = '⋯';
+                hint.title = 'Right-click for options';
+                div.appendChild(hint);
+                const toggle = (e) => {
+                    if (expanded.has(childPath)) expanded.delete(childPath);
+                    else expanded.add(childPath);
+                    renderTree();
+                };
+                const folderNote = { path: childPath, name: fname, title: fname, is_dir: true };
+                div.addEventListener('click', (e) => {
+                    state.treeSelection = folderNote;
+                    renderTree();
+                    toggle(e);
+                });
+                div.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    state.treeSelection = folderNote;
+                    renderTree();
+                    showContextMenu(e.clientX, e.clientY, folderNote);
+                });
+                if (state.treeSelection && state.treeSelection.path === childPath) {
+                    div.classList.add('selected');
+                }
+                frag.appendChild(div);
+                if (isOpen) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'tree-children';
+                    wrap.appendChild(renderNode(child, depth + 1, childPath));
+                    frag.appendChild(wrap);
+                }
+            }
+
+            for (const n of allNotes) {
+                const div = document.createElement('div');
+                div.className = 'tree-item note' + (state.currentPath === n.path ? ' active' : '');
+                div.style.paddingLeft = (4 + depth * 12) + 'px';
+                const path = n.path;
+                div.innerHTML = `<span class="twisty"></span><span class="icon"></span><span class="label"></span>`;
+                div.querySelector('.label').textContent = n.title;
+                div.title = n.path + '\n(right-click for options)';
+                const hint = document.createElement('span');
+                hint.className = 'tree-hint';
+                hint.textContent = '⋯';
+                hint.title = 'Right-click for options';
+                div.appendChild(hint);
+                div.addEventListener('click', () => {
+                    state.treeSelection = n;
+                    openNote(path);
+                });
+                div.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    state.treeSelection = n;
+                    showContextMenu(e.clientX, e.clientY, n);
+                });
+                if (state.treeSelection && state.treeSelection.path === n.path) {
+                    div.classList.add('selected');
+                }
+                frag.appendChild(div);
+            }
+            return frag;
+        }
+
+        return renderNode(root, 0, '');
+    }
+
+    function renderTree() {
+        treeEl.innerHTML = '';
+        const tree = buildTree(state.notes, state.expanded, state.search);
+        if (!tree.childNodes.length) {
+            const empty = document.createElement('div');
+            empty.style.padding = '12px';
+            empty.style.color = 'rgb(140, 140, 150)';
+            empty.style.fontSize = '12px';
+            empty.textContent = state.search ? 'No matches.' : 'No notes yet. Click "New" to start.';
+            treeEl.appendChild(empty);
+            return;
+        }
+        treeEl.appendChild(tree);
+    }
+
+    /* ============================================================
+       Note operations
+       ============================================================ */
+    async function refreshList() {
+        try {
+            state.notes = await invoke('list_notes');
+        } catch (e) {
+            toast('Failed to list notes: ' + e);
+        }
+        renderTree();
+    }
+
+    async function openNote(path) {
+        if (state.dirty) {
+            if (!await nativeConfirm('You have unsaved changes. Discard them?')) return;
+        }
+        try {
+            const note = await invoke('read_note', { path });
+            state.currentPath = note.path;
+            state.currentTitle = note.title;
+            state.currentBody = note.body;
+            titleInput.value = note.title;
+            editor.innerHTML = mdToHtml(note.body);
+            markSaved('Loaded');
+            renderTree();
+        } catch (e) {
+            toast('Failed to open: ' + e);
+        }
+    }
+
+    function newNote() {
+        if (state.dirty && !window.confirm('Discard unsaved changes?')) return;
+        state.currentPath = null;
+        state.currentTitle = '';
+        state.currentBody = '';
+        titleInput.value = '';
+        editor.innerHTML = '';
+        editor.focus();
+        markSaved('New note');
+    }
+
+    async function saveCurrent() {
+        const title = titleInput.value.trim();
+        const body = htmlToMd(editor);
+        if (state.currentPath) {
+            try {
+                await invoke('save_note', { path: state.currentPath, title, body });
+                state.currentTitle = title;
+                state.currentBody = body;
+                markSaved('Saved');
+                await refreshList();
+            } catch (e) {
+                toast('Save failed: ' + e);
+            }
+        } else {
+            showSaveModal(title);
+        }
+    }
+
+    async function saveAsNew() {
+        const title = titleInput.value.trim();
+        const body = htmlToMd(editor);
+        const folder = state.currentPath
+            ? state.currentPath.split('/').slice(0, -1).join('/')
+            : '';
+        showSaveModal(title, folder, body);
+    }
+
+    function showSaveModal(defaultName, defaultFolder, bodyOverride) {
+        modalName.value = defaultName || 'Untitled';
+        modalFolder.value = defaultFolder || '';
+        modal.classList.remove('hidden');
+        modalName.focus();
+        modalName.select();
+        modal._body = bodyOverride;
+    }
+
+    /* ============================================================
+       New Folder modal
+       ============================================================ */
+    const folderModal = $('folder-modal');
+    const folderModalPath = $('folder-modal-path');
+    function showFolderModal() {
+        folderModalPath.value = '';
+        folderModal.classList.remove('hidden');
+        folderModalPath.focus();
+    }
+    async function performCreateFolder() {
+        const path = folderModalPath.value.trim();
+        if (!path) { toast('Please enter a folder path'); return; }
+        try {
+            await invoke('create_folder', { path });
+            folderModal.classList.add('hidden');
+            toast('Folder created');
+            await refreshList();
+        } catch (e) {
+            toast('Create folder failed: ' + e);
+        }
+    }
+
+    /* ============================================================
+       Settings modal (AI settings)
+       ============================================================ */
+    const settingsModal = $('settings-modal');
+    async function showSettingsModal() {
+        $('settings-ai-key').value = aiSettings.key || '';
+        $('settings-ai-model').value = aiSettings.model || 'google/gemma-4-31b-it:free';
+        $('settings-ai-test-result').textContent = '';
+        settingsModal.classList.remove('hidden');
+        $('settings-ai-key').focus();
+    }
+    async function performSaveSettings() {
+        aiSettings.key = $('settings-ai-key').value.trim();
+        aiSettings.model = $('settings-ai-model').value.trim() || 'google/gemma-4-31b-it:free';
+        saveAiSettings();
+        settingsModal.classList.add('hidden');
+        toast('Settings saved');
+    }
+
+    async function testAiConnection() {
+        const resultEl = $('settings-ai-test-result');
+        const key = $('settings-ai-key').value.trim();
+        const model = $('settings-ai-model').value.trim() || 'google/gemma-4-31b-it:free';
+        if (!key) { resultEl.textContent = 'Enter an API key first'; resultEl.style.color = 'rgb(255,180,80)'; return; }
+        resultEl.textContent = 'Testing...'; resultEl.style.color = 'rgb(150,150,165)';
+        $('settings-ai-test').disabled = true;
+        try {
+            const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + key,
+                    'HTTP-Referer': 'https://github.com/StuffzEZ/NoteApp',
+                    'X-Title': 'NoteApp',
+                },
+                body: JSON.stringify({
+                    model,
+                    messages: [{ role: 'user', content: 'ping' }],
+                    max_tokens: 8,
+                }),
+            });
+            if (!res.ok) {
+                const errText = await res.text();
+                throw new Error(`HTTP ${res.status}: ${errText.slice(0, 160)}`);
+            }
+            const data = await res.json();
+            const reply = data.choices?.[0]?.message?.content || '(no content)';
+            resultEl.textContent = `OK — "${reply.slice(0, 40)}"`;
+            resultEl.style.color = 'rgb(120, 200, 120)';
+        } catch (e) {
+            resultEl.textContent = 'Failed: ' + e.message.slice(0, 120);
+            resultEl.style.color = 'rgb(255, 120, 120)';
+        } finally {
+            $('settings-ai-test').disabled = false;
+        }
+    }
+
+    /* ============================================================
+       About modal (read-only view)
+       ============================================================ */
+    const aboutModal = $('about-modal');
+    async function showAboutModal() {
+        try {
+            const info = await invoke('read_about');
+            const dir = await invoke('notes_dir');
+            aboutModal.querySelector('#about-name').textContent = info.name || 'NoteApp';
+            aboutModal.querySelector('#about-description').textContent = info.description || '';
+            aboutModal.querySelector('#about-version').textContent = info.version || '—';
+            aboutModal.querySelector('#about-author').textContent = info.author || '(unset)';
+            aboutModal.querySelector('#about-ext').textContent = '.' + (info.default_extension || 'noteapp');
+            aboutModal.querySelector('#about-dir').textContent = dir;
+            aboutModal.classList.remove('hidden');
+        } catch (e) {
+            toast('Read about failed: ' + e);
+        }
+    }
+
+    async function openExternalUrl(url) {
+        try {
+            await invoke('plugin:opener|open_url', { url });
+        } catch (e) {
+            // fallback: try window.open
+            try { window.open(url, '_blank'); } catch (_) {}
+        }
+    }
+
+    /* ============================================================
+       Bug report modal
+       ============================================================ */
+    const bugModal = $('bug-modal');
+    const bugSysinfo = $('bug-sysinfo');
+    let cachedAppInfo = null;
+    async function getAppInfo() {
+        if (cachedAppInfo) return cachedAppInfo;
+        try { cachedAppInfo = await invoke('app_info'); }
+        catch (_) { cachedAppInfo = { version: '?', os: '?', notesDir: '?' }; }
+        return cachedAppInfo;
+    }
+    function buildBugReport() {
+        const title = $('bug-title').value.trim();
+        const what = $('bug-what').value.trim();
+        const steps = $('bug-steps').value.trim();
+        const expected = $('bug-expected').value.trim();
+        const info = cachedAppInfo || {};
+        const lines = [];
+        if (what) lines.push('## What happened\n' + what);
+        if (steps) lines.push('## Steps to reproduce\n' + steps);
+        if (expected) lines.push('## Expected behaviour\n' + expected);
+        lines.push('## System');
+        lines.push(`- App version: ${info.version || '?'}`);
+        lines.push(`- OS / arch: ${info.os || '?'} / ${info.arch || '?'}`);
+        lines.push(`- Notes dir: ${info.notesDir || '?'}`);
+        if (state.currentPath) lines.push(`- Current note: ${state.currentPath}`);
+        if (state.dirty) lines.push('- (Note: there were unsaved changes when the bug occurred)');
+        return { title: title || 'Bug report', body: lines.join('\n\n') };
+    }
+    async function showBugModal() {
+        $('bug-title').value = '';
+        $('bug-what').value = '';
+        $('bug-steps').value = '';
+        $('bug-expected').value = '';
+        const info = await getAppInfo();
+        bugSysinfo.textContent =
+            `App: NoteApp ${info.version}\n` +
+            `OS: ${info.os} (${info.arch})\n` +
+            `Notes dir: ${info.notesDir}\n` +
+            `Tauri: 2.x`;
+        bugModal.classList.remove('hidden');
+        $('bug-title').focus();
+    }
+    async function copyBugReport() {
+        const r = buildBugReport();
+        const text = `Title: ${r.title}\n\n${r.body}`;
+        try {
+            await navigator.clipboard.writeText(text);
+            toast('Bug report copied to clipboard');
+        } catch (e) {
+            toast('Copy failed: ' + e);
+        }
+    }
+    async function openBugOnGitHub() {
+        const r = buildBugReport();
+        const url = 'https://github.com/StuffzEZ/NoteApp/issues/new'
+            + '?title=' + encodeURIComponent(r.title)
+            + '&body=' + encodeURIComponent(r.body);
+        await openExternalUrl(url);
+    }
+
+    /* ============================================================
+       AI Assistant (OpenRouter) — structured-plan module
+       ============================================================
+       The AI is given a JSON schema it can use to express actions
+       against notes. There are two flavours of plan:
+
+       1) Per-note plan: edits to the CURRENT open note. The AI
+          returns either:
+            - a JSON ```json code block: {"ops": [...]}
+            - raw markdown (treated as a full replacement / "set" op)
+
+          Supported ops: set, replace, append, prepend, remove,
+          insert_after, insert_before.
+
+       2) Multi-note plan: edits across many notes / folders. The AI
+          must return a JSON ```json code block:
+            {"actions": [...], "explanation": "..."}
+
+          Supported actions: create_folder, move_note, rename_note,
+          delete_note, apply_to_note (which embeds per-note ops).
+
+       Plans are always presented to the user in a preview modal
+       before they are applied — destructive actions (delete_note)
+       are flagged.
+    */
+
+    const AI_PERNOTE_OPS_DOC = `PER-NOTE OPERATIONS (for actions on the currently open note)
+Return ONE of the following forms:
+
+A) A JSON code block describing targeted edits:
+\`\`\`json
+{
+  "ops": [
+    {"op": "set", "content": "<full new body in markdown>"},
+    {"op": "replace", "find": "<exact substring to find>", "replace": "<replacement>"},
+    {"op": "append", "content": "<text to add at the end>"},
+    {"op": "prepend", "content": "<text to add at the start>"},
+    {"op": "remove", "find": "<exact substring to remove>"},
+    {"op": "insert_after", "marker": "<substring or heading>", "content": "<text to insert>"},
+    {"op": "insert_before", "marker": "<substring or heading>", "content": "<text to insert>"}
+  ]
+}
+\`\`\`
+
+B) Plain markdown with no code fence. It will be treated as a full
+replacement of the note body (equivalent to {"op":"set","content":"..."}).
+
+Prefer form A for targeted edits so unchanged parts of the note are
+preserved exactly.`;
+
+    const AI_MULTINOTE_DOC = `MULTI-NOTE / ORGANIZE OPERATIONS
+Return a JSON code block describing the changes you want to make:
+
+\`\`\`json
+{
+  "explanation": "<short plain-text summary of what you're doing>",
+  "actions": [
+    {"op": "create_folder", "path": "Projects"},
+    {"op": "create_folder", "path": "Work/Meetings"},
+    {"op": "move_note", "from": "old.noteapp", "to": "Projects/old.noteapp"},
+    {"op": "rename_note", "path": "Projects/old.noteapp", "new_name": "renamed"},
+    {"op": "delete_note", "path": "trash.noteapp"},
+    {"op": "apply_to_note", "path": "Projects/idea.noteapp", "ops": [
+      {"op": "append", "content": "New section\\n"},
+      {"op": "replace", "find": "old", "replace": "new"}
+    ]}
+  ]
+}
+\`\`\`
+
+Path rules:
+- "path" / "from" / "to" are relative to the notes root.
+- Use forward slashes for folder separators, e.g. "Work/Projects/idea.noteapp".
+- File extensions are required for notes (.noteapp or .md), but not for folders.
+- "to" for move_note must include the new filename.
+- "new_name" for rename_note is just the filename stem (extension is kept).
+- For apply_to_note, "ops" follows the per-note operation schema above.`;
+
+    /**
+     * Parse an AI response into either a per-note plan, a multi-note plan,
+     * or a plain string (treated as a raw markdown set-op).
+     */
+    function parseAiPlan(text) {
+        if (!text || typeof text !== 'string') {
+            return { kind: 'empty' };
+        }
+        // Extract the first ```json ... ``` (or plain ``` ... ```) block
+        const fence = text.match(/```(?:json)?\s*\n([\s\S]*?)\n```/i);
+        let candidate = fence ? fence[1] : text.trim();
+        // Try to parse as JSON
+        if (candidate.trim().startsWith('{') || candidate.trim().startsWith('[')) {
+            try {
+                const obj = JSON.parse(candidate);
+                if (obj && Array.isArray(obj.actions)) {
+                    return { kind: 'multinote', plan: obj, raw: text };
+                }
+                if (obj && Array.isArray(obj.ops)) {
+                    return { kind: 'pernote', ops: obj.ops, raw: text };
+                }
+            } catch (_) {
+                // fall through
+            }
+        }
+        return { kind: 'raw', text, raw: text };
+    }
+
+    /**
+     * Apply a list of per-note operations to a markdown string.
+     * Returns { ok, md, errors[] }.
+     */
+    function applyPerNoteOps(md, ops) {
+        let out = md == null ? '' : String(md);
+        const errors = [];
+        for (let i = 0; i < ops.length; i++) {
+            const o = ops[i] || {};
+            try {
+                switch (o.op) {
+                    case 'set':
+                        out = o.content == null ? '' : String(o.content);
+                        break;
+                    case 'append':
+                        out = out.replace(/\s*$/, '') + '\n\n' + String(o.content || '');
+                        break;
+                    case 'prepend':
+                        out = String(o.content || '') + '\n\n' + out.replace(/^\s*/, '');
+                        break;
+                    case 'replace': {
+                        const find = String(o.find || '');
+                        if (!find) { errors.push(`op #${i + 1} (replace): "find" is empty`); break; }
+                        if (!out.includes(find)) {
+                            errors.push(`op #${i + 1} (replace): text not found — ${JSON.stringify(find.slice(0, 60))}`);
+                            break;
+                        }
+                        out = out.replace(find, String(o.replace || ''));
+                        break;
+                    }
+                    case 'remove': {
+                        const find = String(o.find || '');
+                        if (!find) { errors.push(`op #${i + 1} (remove): "find" is empty`); break; }
+                        if (!out.includes(find)) {
+                            errors.push(`op #${i + 1} (remove): text not found — ${JSON.stringify(find.slice(0, 60))}`);
+                            break;
+                        }
+                        out = out.replace(find, '');
+                        break;
+                    }
+                    case 'insert_after':
+                    case 'insert_before': {
+                        const marker = String(o.marker || '');
+                        if (!marker) { errors.push(`op #${i + 1} (${o.op}): "marker" is empty`); break; }
+                        const idx = out.indexOf(marker);
+                        if (idx === -1) {
+                            errors.push(`op #${i + 1} (${o.op}): marker not found — ${JSON.stringify(marker.slice(0, 60))}`);
+                            break;
+                        }
+                        const cut = o.op === 'insert_after' ? idx + marker.length : idx;
+                        out = out.slice(0, cut) + '\n\n' + String(o.content || '') + '\n\n' + out.slice(cut);
+                        break;
+                    }
+                    default:
+                        errors.push(`op #${i + 1}: unknown op "${o.op}"`);
+                }
+            } catch (e) {
+                errors.push(`op #${i + 1} threw: ${e.message}`);
+            }
+        }
+        return { ok: errors.length === 0, md: out, errors };
+    }
+
+    /**
+     * Convert a multi-note action into a human-readable summary.
+     */
+    function describeAction(act) {
+        if (!act || typeof act !== 'object') return '(invalid action)';
+        switch (act.op) {
+            case 'create_folder': return `Create folder "${act.path}"`;
+            case 'move_note':     return `Move "${act.from}" → "${act.to}"`;
+            case 'rename_note':   return `Rename "${act.path}" → "${act.new_name}"`;
+            case 'delete_note':   return `Delete "${act.path}"`;
+            case 'apply_to_note': {
+                const n = Array.isArray(act.ops) ? act.ops.length : 0;
+                return `Edit "${act.path}" (${n} op${n === 1 ? '' : 's'})`;
+            }
+            default: return `(unknown op "${act.op}")`;
+        }
+    }
+
+    function describeActionDetail(act) {
+        if (!act || typeof act !== 'object') return '';
+        if (act.op === 'apply_to_note' && Array.isArray(act.ops)) {
+            return act.ops.map((o, i) => `  ${i + 1}. ${describeAction(o)}`).join('\n');
+        }
+        return '';
+    }
+
+    /**
+     * Execute a multi-note plan. Throws on the first failure.
+     * After create_folder/move_note/rename_note, the sidebar is refreshed.
+     */
+    async function executeMultiNotePlan(plan) {
+        if (!plan || !Array.isArray(plan.actions)) {
+            throw new Error('Plan has no actions array');
+        }
+        const results = [];
+        for (let i = 0; i < plan.actions.length; i++) {
+            const act = plan.actions[i];
+            if (!act || !act.op) {
+                throw new Error(`Action #${i + 1}: missing "op"`);
+            }
+            switch (act.op) {
+                case 'create_folder': {
+                    if (!act.path) throw new Error(`Action #${i + 1} (create_folder): "path" required`);
+                    const created = await invoke('create_folder', { path: act.path });
+                    results.push({ op: act.op, path: created });
+                    break;
+                }
+                case 'move_note': {
+                    if (!act.from || !act.to) throw new Error(`Action #${i + 1} (move_note): "from" and "to" required`);
+                    const newPath = await invoke('move_note', { from: act.from, to: act.to });
+                    results.push({ op: act.op, from: act.from, to: newPath });
+                    break;
+                }
+                case 'rename_note': {
+                    if (!act.path || !act.new_name) throw new Error(`Action #${i + 1} (rename_note): "path" and "new_name" required`);
+                    const newPath = await invoke('rename_note', { path: act.path, newName: act.new_name });
+                    results.push({ op: act.op, from: act.path, to: newPath });
+                    break;
+                }
+                case 'delete_note': {
+                    if (!act.path) throw new Error(`Action #${i + 1} (delete_note): "path" required`);
+                    await invoke('delete_note', { path: act.path });
+                    results.push({ op: act.op, path: act.path });
+                    break;
+                }
+                case 'apply_to_note': {
+                    if (!act.path) throw new Error(`Action #${i + 1} (apply_to_note): "path" required`);
+                    if (!Array.isArray(act.ops)) throw new Error(`Action #${i + 1} (apply_to_note): "ops" array required`);
+                    const content = await invoke('read_note', { path: act.path });
+                    const applied = applyPerNoteOps(content.body || '', act.ops);
+                    if (!applied.ok) {
+                        throw new Error(`Action #${i + 1} (apply_to_note "${act.path}"): ${applied.errors.join('; ')}`);
+                    }
+                    await invoke('save_note', {
+                        path: content.path || act.path,
+                        title: content.title || '',
+                        body: applied.md,
+                    });
+                    results.push({ op: act.op, path: act.path, opCount: act.ops.length });
+                    break;
+                }
+                default:
+                    throw new Error(`Action #${i + 1}: unknown op "${act.op}"`);
+            }
+        }
+        await refreshList();
+        return results;
+    }
+
+    /* ============================================================
+       AI preview modal helpers
+       ============================================================ */
+    const aiPreviewModal = $('ai-preview-modal');
+    const aiPreviewTitle = $('ai-preview-title');
+    const aiPreviewExplanation = $('ai-preview-explanation');
+    const aiPreviewBody = $('ai-preview-body');
+    const aiPreviewApply = $('ai-preview-apply');
+    const aiPreviewCancel = $('ai-preview-cancel');
+    let aiPreviewOnApply = null;
+
+    $('ai-preview-cancel').addEventListener('click', () => {
+        aiPreviewModal.classList.add('hidden');
+        aiPreviewOnApply = null;
+    });
+    aiPreviewModal.addEventListener('click', (e) => {
+        if (e.target === aiPreviewModal) {
+            aiPreviewModal.classList.add('hidden');
+            aiPreviewOnApply = null;
+        }
+    });
+    $('ai-preview-apply').addEventListener('click', async () => {
+        if (!aiPreviewOnApply) { aiPreviewModal.classList.add('hidden'); return; }
+        aiPreviewApply.disabled = true;
+        try {
+            await aiPreviewOnApply();
+            aiPreviewModal.classList.add('hidden');
+        } catch (e) {
+            toast('AI apply failed: ' + e);
+        } finally {
+            aiPreviewApply.disabled = false;
+            aiPreviewOnApply = null;
+        }
+    });
+
+    function showAiPreview({ title, explanation, body, onApply, applyLabel = 'Apply' }) {
+        aiPreviewTitle.textContent = title || 'AI Suggestion';
+        aiPreviewExplanation.textContent = explanation || '';
+        aiPreviewExplanation.style.display = explanation ? '' : 'none';
+        aiPreviewBody.innerHTML = '';
+        if (typeof body === 'string') aiPreviewBody.innerHTML = body;
+        else if (body instanceof Node) aiPreviewBody.appendChild(body);
+        aiPreviewApply.textContent = applyLabel;
+        aiPreviewOnApply = onApply || null;
+        aiPreviewModal.classList.remove('hidden');
+    }
+
+    function buildPerNotePreview(oldMd, newMd, ops) {
+        const wrap = document.createElement('div');
+        const errs = [];
+        for (let i = 0; i < ops.length; i++) {
+            const o = ops[i] || {};
+            const supported = ['set', 'replace', 'append', 'prepend', 'remove', 'insert_after', 'insert_before'];
+            if (!supported.includes(o.op)) errs.push(`op #${i + 1}: unknown "${o.op}"`);
+        }
+        if (errs.length) {
+            const e = document.createElement('div');
+            e.style.color = 'rgb(255,180,80)';
+            e.style.fontSize = '12px';
+            e.style.marginBottom = '8px';
+            e.textContent = 'Warnings:\n' + errs.join('\n');
+            wrap.appendChild(e);
+        }
+        const afterTitle = document.createElement('div');
+        afterTitle.className = 'ai-preview-section-title';
+        afterTitle.textContent = 'New content (after)';
+        wrap.appendChild(afterTitle);
+        const rendered = document.createElement('div');
+        rendered.className = 'ai-preview-rendered';
+        rendered.innerHTML = mdToHtml(newMd || '');
+        wrap.appendChild(rendered);
+        const beforeTitle = document.createElement('details');
+        beforeTitle.style.marginTop = '8px';
+        const sum = document.createElement('summary');
+        sum.style.cursor = 'pointer';
+        sum.style.fontSize = '12px';
+        sum.style.color = 'rgb(170,170,180)';
+        sum.textContent = 'Show original (before)';
+        beforeTitle.appendChild(sum);
+        const old = document.createElement('div');
+        old.className = 'ai-preview-old';
+        old.textContent = oldMd || '(empty)';
+        beforeTitle.appendChild(old);
+        wrap.appendChild(beforeTitle);
+        if (Array.isArray(ops) && ops.length) {
+            const opTitle = document.createElement('details');
+            opTitle.style.marginTop = '6px';
+            const osum = document.createElement('summary');
+            osum.style.cursor = 'pointer';
+            osum.style.fontSize = '11px';
+            osum.style.color = 'rgb(150,150,165)';
+            osum.textContent = `Show JSON plan (${ops.length} op${ops.length === 1 ? '' : 's'})`;
+            opTitle.appendChild(osum);
+            const pre = document.createElement('pre');
+            pre.className = 'ai-preview-old';
+            pre.textContent = JSON.stringify({ ops }, null, 2);
+            opTitle.appendChild(pre);
+            wrap.appendChild(opTitle);
+        }
+        return wrap;
+    }
+
+    function buildPlanPreview(plan) {
+        const wrap = document.createElement('div');
+        const actions = Array.isArray(plan && plan.actions) ? plan.actions : [];
+        if (!actions.length) {
+            const p = document.createElement('div');
+            p.style.color = 'rgb(255,180,80)';
+            p.textContent = 'No actions in plan.';
+            wrap.appendChild(p);
+            return wrap;
+        }
+        const ul = document.createElement('ul');
+        ul.className = 'ai-action-list';
+        for (let i = 0; i < actions.length; i++) {
+            const act = actions[i] || {};
+            const li = document.createElement('li');
+            li.className = 'ai-action-item';
+            const icon = document.createElement('span');
+            icon.className = 'ai-act-icon ' + (act.op || '');
+            icon.textContent = '[' + (act.op || '?') + ']';
+            li.appendChild(icon);
+            const sum = document.createElement('span');
+            sum.className = 'ai-act-summary';
+            sum.textContent = ' ' + describeAction(act);
+            li.appendChild(sum);
+            if (act.op === 'delete_note') {
+                const warn = document.createElement('div');
+                warn.style.color = 'rgb(255,180,80)';
+                warn.style.fontSize = '11px';
+                warn.style.marginTop = '4px';
+                warn.textContent = '⚠ This will permanently delete the note.';
+                li.appendChild(warn);
+            }
+            const detail = describeActionDetail(act);
+            if (detail) {
+                const d = document.createElement('div');
+                d.className = 'ai-act-detail';
+                d.textContent = detail;
+                li.appendChild(d);
+            }
+            ul.appendChild(li);
+        }
+        wrap.appendChild(ul);
+        return wrap;
+    }
+
+    /* ============================================================
+       AI Assistant (OpenRouter)
+       ============================================================ */
+    const aiPanel = $('ai-panel');
+    const aiMessages = $('ai-messages');
+    const aiText = $('ai-text');
+    const aiUseContext = $('ai-use-context');
+    const aiSettings = { key: '', model: 'google/gemma-4-31b-it:free' };
+    const aiHistory = []; // {role, content}
+    let aiBusy = false;
+
+    // Models known to be deprecated / unavailable on OpenRouter. Silently
+    // migrate users who still have these saved to the current default.
+    const DEPRECATED_AI_MODELS = new Set([
+        'google/gemma-3-27b-it:free',
+    ]);
+
+    async function loadAiSettings() {
+        try {
+            const stored = JSON.parse(localStorage.getItem('noteapp-ai') || '{}');
+            aiSettings.key = stored.key || '';
+            let m = stored.model || 'google/gemma-4-31b-it:free';
+            if (DEPRECATED_AI_MODELS.has(m)) {
+                m = 'google/gemma-4-31b-it:free';
+                stored.model = m;
+                localStorage.setItem('noteapp-ai', JSON.stringify(stored));
+            }
+            aiSettings.model = m;
+        } catch (_) {}
+    }
+    function saveAiSettings() {
+        try { localStorage.setItem('noteapp-ai', JSON.stringify(aiSettings)); } catch (_) {}
+    }
+
+    function appendAiMsg(role, content) {
+        const div = document.createElement('div');
+        div.className = 'ai-msg ' + role;
+        div.textContent = content;
+        aiMessages.appendChild(div);
+        aiMessages.scrollTop = aiMessages.scrollHeight;
+        return div;
+    }
+    function appendAiHtml(role, html) {
+        const div = document.createElement('div');
+        div.className = 'ai-msg ' + role;
+        div.innerHTML = html;
+        aiMessages.appendChild(div);
+        aiMessages.scrollTop = aiMessages.scrollHeight;
+        return div;
+    }
+    function aiCurrentNoteText() {
+        if (!aiUseContext.checked) return '';
+        const title = titleInput.value.trim();
+        const body = htmlToMd(editor);
+        if (!title && !body.trim()) return '';
+        return (title ? `# ${title}\n\n` : '') + body;
+    }
+
+    function aiSystemPrompt(action) {
+        const base = [
+            'You are an assistant inside a markdown notes app called NoteApp.',
+            'You can return STRUCTURED JSON in a ```json code block to make changes, or you can return plain markdown which will be applied as a full replacement.',
+        ];
+        if (action === 'organize') {
+            return base.concat([
+                'You are organising the user\'s notes into folders, renaming them, and (when asked) applying edits to specific notes.',
+                '',
+                AI_MULTINOTE_DOC,
+                '',
+                'Guidelines:',
+                '- Group notes by topic / project / context. Use clear, short folder names.',
+                '- When renaming, keep the .noteapp (or .md) extension. Use the "rename_note" action with new_name (no extension).',
+                '- Only delete a note if the user explicitly asked for cleanup, OR the title clearly indicates it is junk (e.g. "untitled", "scratch", "test", "tmp"). Prefer move_note into an Archive folder over delete.',
+                '- When the current note is provided, use it as additional context.',
+                '- Keep "explanation" to one or two short sentences.',
+            ]).join('\n');
+        }
+        if (action === 'rewrite' || action === 'fix-grammar' || action === 'continue') {
+            return base.concat([
+                AI_PERNOTE_OPS_DOC,
+                '',
+                action === 'rewrite'    ? 'Rewrite the provided note to be clearer, better structured, and more concise.' :
+                action === 'fix-grammar'? 'Fix grammar, spelling, and punctuation in the provided note. Preserve meaning and tone.' :
+                                          'Continue the provided note in the same style and voice. Return only the continuation.',
+                'Prefer targeted JSON ops so unchanged parts of the note survive exactly.',
+            ]).join('\n');
+        }
+        if (action === 'summarize') {
+            return base.concat([
+                'Summarise the provided note in a short bulleted list (markdown).',
+                'Do NOT use the JSON ops format for summaries — return plain markdown only.',
+            ]).join('\n');
+        }
+        // free-form chat
+        return base.join(' ');
+    }
+
+    /**
+     * Build the user message + extras for the current AI call.
+     * For per-note actions: include the full note in markdown.
+     * For organize: include the full structured note overview from Rust.
+     */
+    async function aiBuildUserMessage(prompt, action) {
+        const ctx = aiCurrentNoteText();
+        if (action === 'organize') {
+            let overview;
+            try { overview = await invoke('list_notes_for_ai', { previewChars: 500 }); }
+            catch (e) { return { error: 'Failed to list notes: ' + e }; }
+            const notesJson = JSON.stringify(overview, null, 2);
+            let msg = (prompt ? prompt + '\n\n' : '') + 'Here is the current notes tree (use paths exactly as given):\n\n' + notesJson;
+            if (ctx) msg += '\n\nCurrently open note (for extra context):\n' + ctx;
+            return { message: msg };
+        }
+        if (ctx) {
+            return { message: (prompt ? prompt + '\n\n' : '') + 'Current note:\n' + ctx };
+        }
+        if (prompt) return { message: prompt };
+        return { error: 'Open a note or type a message first.' };
+    }
+
+    async function aiSend(prompt, action) {
+        if (aiBusy) return;
+        if (!aiSettings.key) {
+            appendAiMsg('system', 'Add your OpenRouter API key in File → Settings to use the AI assistant.');
+            return;
+        }
+        const built = await aiBuildUserMessage(prompt, action);
+        if (built.error) { appendAiMsg('system', built.error); return; }
+        const messages = [
+            { role: 'system', content: aiSystemPrompt(action) },
+            { role: 'user', content: built.message },
+        ];
+        for (const h of aiHistory) messages.push(h);
+        aiBusy = true;
+        $('ai-send').disabled = true;
+        for (const b of document.querySelectorAll('.ai-actions button')) b.disabled = true;
+        appendAiMsg('user', prompt || `(${action})`);
+        const placeholder = appendAiMsg('assistant', '...');
+        try {
+            const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + aiSettings.key,
+                    'HTTP-Referer': 'https://github.com/StuffzEZ/NoteApp',
+                    'X-Title': 'NoteApp',
+                },
+                body: JSON.stringify({ model: aiSettings.model, messages, temperature: 0.7 }),
+            });
+            if (!res.ok) {
+                const errText = await res.text();
+                throw new Error(`HTTP ${res.status}: ${errText.slice(0, 200)}`);
+            }
+            const data = await res.json();
+            const raw = data.choices?.[0]?.message?.content || '';
+            aiHistory.push({ role: 'user', content: built.message });
+            aiHistory.push({ role: 'assistant', content: raw });
+            if (aiHistory.length > 20) aiHistory.splice(0, aiHistory.length - 20);
+            await aiHandleResponse(raw, action, prompt);
+        } catch (e) {
+            placeholder.classList.remove('assistant');
+            placeholder.classList.add('error');
+            let msg = e.message;
+            if (/HTTP 404/.test(msg) && /No endpoints found/i.test(msg)) {
+                msg = 'Model "' + aiSettings.model + '" not found on OpenRouter. ' +
+                      'Try a different model in Settings (e.g. "openrouter/free" or "google/gemma-4-31b-it:free").';
+            } else if (/HTTP 401/.test(msg)) {
+                msg = 'Invalid API key. Check your OpenRouter key in Settings.';
+            } else if (/HTTP 429/.test(msg)) {
+                msg = 'Rate limited. Free models have usage caps — try again later or switch model.';
+            }
+            placeholder.textContent = 'AI error: ' + msg;
+        } finally {
+            aiBusy = false;
+            $('ai-send').disabled = false;
+            for (const b of document.querySelectorAll('.ai-actions button')) b.disabled = false;
+        }
+    }
+
+    /**
+     * Interpret the AI's text response: parse a JSON plan, then either
+     * show a preview modal (per-note or multi-note) or render the
+     * assistant's plain-text reply.
+     */
+    async function aiHandleResponse(raw, action, prompt) {
+        const plan = parseAiPlan(raw);
+        if (plan.kind === 'multinote') {
+            const body = buildPlanPreview(plan.plan);
+            const hasDelete = (plan.plan.actions || []).some(a => a.op === 'delete_note');
+            const explanation = plan.plan.explanation || '';
+            showAiPreview({
+                title: 'AI Organize Plan',
+                explanation,
+                body,
+                applyLabel: `Apply ${plan.plan.actions.length} action${plan.plan.actions.length === 1 ? '' : 's'}`,
+                onApply: async () => {
+                    const confirmMsg = hasDelete
+                        ? 'Apply this plan? It includes one or more delete operations.'
+                        : 'Apply this plan?';
+                    if (!await nativeConfirm(confirmMsg)) return;
+                    const results = await executeMultiNotePlan(plan.plan);
+                    appendAiMsg('system', 'Applied ' + results.length + ' action' + (results.length === 1 ? '' : 's') + '.');
+                    if (state.currentPath) {
+                        const wasMoved = results.some(r => r.from === state.currentPath || r.to === state.currentPath);
+                        if (wasMoved) {
+                            // try to re-open at new path
+                            const moved = results.find(r => r.from === state.currentPath);
+                            if (moved && moved.to) {
+                                try {
+                                    const c = await invoke('read_note', { path: moved.to });
+                                    state.currentPath = c.path;
+                                    state.currentTitle = c.title;
+                                    state.currentBody = c.body;
+                                    titleInput.value = c.title;
+                                    editor.innerHTML = mdToHtml(c.body);
+                                    markSaved('Saved');
+                                    await refreshList();
+                                } catch (_) { /* fall through */ }
+                            } else {
+                                state.currentPath = null;
+                                state.currentTitle = '';
+                                state.currentBody = '';
+                                titleInput.value = '';
+                                editor.innerHTML = '';
+                                markSaved('');
+                                await refreshList();
+                            }
+                        }
+                    }
+                },
+            });
+            return;
+        }
+        if (plan.kind === 'pernote' || plan.kind === 'raw') {
+            // per-note: apply to the currently open note (or a free-form chat reply if no note is open)
+            const hasNote = !!state.currentPath || !!htmlToMd(editor).trim() || !!titleInput.value.trim();
+            if (!hasNote) {
+                // no note open — just show the response as a chat message
+                appendAiHtml('assistant', mdToHtml(plan.raw || raw));
+                return;
+            }
+            const oldMd = htmlToMd(editor);
+            const ops = plan.kind === 'pernote' ? plan.ops : [{ op: 'set', content: stripCodeFence(plan.text) }];
+            const applied = applyPerNoteOps(oldMd, ops);
+            const body = buildPerNotePreview(oldMd, applied.md, ops);
+            if (!applied.ok) {
+                const warn = document.createElement('div');
+                warn.style.color = 'rgb(255,180,80)';
+                warn.style.fontSize = '12px';
+                warn.style.marginBottom = '8px';
+                warn.textContent = 'Some operations could not be applied:\n' + applied.errors.join('\n');
+                body.insertBefore(warn, body.firstChild);
+            }
+            showAiPreview({
+                title: 'AI Note Edit',
+                explanation: prompt ? 'Prompt: ' + prompt : '',
+                body,
+                applyLabel: 'Apply to current note',
+                onApply: async () => {
+                    editor.innerHTML = mdToHtml(applied.md);
+                    markDirty();
+                    appendAiMsg('system', 'Note updated. Press Ctrl+S to save.');
+                },
+            });
+            return;
+        }
+        // empty / unrecognized — show as chat
+        appendAiHtml('assistant', mdToHtml(raw));
+    }
+
+    function stripCodeFence(s) {
+        return String(s || '').trim()
+            .replace(/^```(?:markdown|md)?\s*\n/i, '')
+            .replace(/\n```\s*$/, '');
+    }
+
+    $('ai-fab').addEventListener('click', () => {
+        aiPanel.classList.toggle('open');
+        if (aiPanel.classList.contains('open')) {
+            if (!aiSettings.key) appendAiMsg('system', 'Add your OpenRouter API key in File → Settings to use the AI assistant.');
+            aiText.focus();
+        }
+    });
+    $('ai-close').addEventListener('click', () => aiPanel.classList.remove('open'));
+    $('ai-clear').addEventListener('click', () => { aiMessages.innerHTML = ''; aiHistory.length = 0; });
+    $('ai-send').addEventListener('click', () => {
+        const text = aiText.value.trim();
+        if (!text) return;
+        aiText.value = '';
+        aiSend(text, null);
+    });
+    aiText.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ai-send').click(); }
+    });
+    for (const btn of document.querySelectorAll('.ai-actions button[data-ai-action]')) {
+        btn.addEventListener('click', () => {
+            const a = btn.dataset.aiAction;
+            if (a === 'organize') {
+                const hasAny = state.notes.some(n => !n.is_dir);
+                if (!hasAny) { appendAiMsg('system', 'No notes to organise yet.'); return; }
+                aiSend('', 'organize');
+            } else if (a === 'rewrite' || a === 'summarize' || a === 'continue' || a === 'fix-grammar') {
+                if (!aiUseContext.checked) aiUseContext.checked = true;
+                if (!htmlToMd(editor).trim() && !titleInput.value.trim()) {
+                    appendAiMsg('system', 'Open or create a note first.');
+                    return;
+                }
+                aiSend('', a);
+            }
+        });
+    }
+
+    async function performSave() {
+        const name = modalName.value.trim();
+        const folder = modalFolder.value.trim();
+        if (!name) { toast('Please enter a name'); return; }
+        const body = modal._body != null ? modal._body : htmlToMd(editor);
+        const title = titleInput.value.trim() || name;
+        try {
+            const res = await invoke('save_note_as', { folder, name, title, body });
+            modal.classList.add('hidden');
+            state.currentPath = res.path;
+            state.currentTitle = title;
+            state.currentBody = body;
+            markSaved('Saved');
+            await refreshList();
+        } catch (e) {
+            toast('Save failed: ' + e);
+        }
+    }
+
+    async function openExternal() {
+        try {
+            const selected = await openDialog({
+                multiple: false,
+                filters: [{ name: 'Notes', extensions: ['noteapp', 'md'] }],
+            });
+            if (!selected) return;
+            const path = Array.isArray(selected) ? selected[0] : selected;
+            const note = await invoke('read_external_note', { path });
+            state.currentPath = null; // external
+            state.currentTitle = note.title;
+            state.currentBody = note.body;
+            titleInput.value = note.title;
+            editor.innerHTML = mdToHtml(note.body);
+            markSaved('Loaded (external)');
+        } catch (e) {
+            toast('Open failed: ' + e);
+        }
+    }
+
+    async function exportAs(format) {
+        const body = htmlToMd(editor);
+        const title = titleInput.value.trim() || 'Untitled';
+        try {
+            const ext = format === 'md' ? 'md' : 'noteapp';
+            const filterName = format === 'md' ? 'Markdown' : 'NoteApp';
+            const dest = await saveDialog({
+                defaultPath: title + '.' + ext,
+                filters: [{ name: filterName, extensions: [ext] }],
+            });
+            if (!dest) return;
+            await invoke('export_note', { path: dest, body, title, format });
+            toast('Exported');
+        } catch (e) {
+            toast('Export failed: ' + e);
+        }
+    }
+
+    /* ============================================================
+       Context menu
+       ============================================================ */
+    function showContextMenu(x, y, note) {
+        state.contextTarget = note;
+        ctxMenu.innerHTML = '';
+        const items = [
+            { label: 'Open', action: () => openNote(note.path) },
+            { label: 'Rename', action: () => renameNote(note) },
+            { label: 'Duplicate', action: () => duplicateNote(note) },
+        ];
+        if (note.is_dir) items.push({ label: 'Delete folder', action: () => deleteItem(note) });
+        else items.push({ label: 'Delete note', action: () => deleteItem(note) });
+        for (const it of items) {
+            const b = document.createElement('button');
+            b.textContent = it.label;
+            b.addEventListener('click', () => { hideContextMenu(); it.action(); });
+            ctxMenu.appendChild(b);
+        }
+        ctxMenu.classList.remove('hidden');
+        const rect = ctxMenu.getBoundingClientRect();
+        const maxX = window.innerWidth - rect.width - 4;
+        const maxY = window.innerHeight - rect.height - 4;
+        ctxMenu.style.left = Math.min(x, maxX) + 'px';
+        ctxMenu.style.top = Math.min(y, maxY) + 'px';
+    }
+    function hideContextMenu() {
+        ctxMenu.classList.add('hidden');
+        state.contextTarget = null;
+    }
+
+    async function renameNote(note) {
+        const newName = prompt('New name (without extension):', note.name);
+        if (!newName || newName === note.name) return;
+        try {
+            const newPath = await invoke('rename_note', { path: note.path, newName });
+            if (state.currentPath === note.path) state.currentPath = newPath;
+            await refreshList();
+        } catch (e) {
+            toast('Rename failed: ' + e);
+        }
+    }
+
+    async function duplicateNote(note) {
+        if (note.is_dir) { toast('Folder duplication not yet supported'); return; }
+        try {
+            const original = await invoke('read_note', { path: note.path });
+            const res = await invoke('save_note_as', {
+                folder: note.path.split('/').slice(0, -1).join('/'),
+                name: note.name + ' Copy',
+                title: original.title + ' (copy)',
+                body: original.body,
+            });
+            toast('Duplicated');
+            await refreshList();
+            openNote(res.path);
+        } catch (e) {
+            toast('Duplicate failed: ' + e);
+        }
+    }
+
+    function isPathInside(path, folder) {
+        if (!path || !folder) return false;
+        const p = path.replace(/\\/g, '/');
+        const f = folder.replace(/\\/g, '/').replace(/\/+$/, '');
+        return p === f || p.startsWith(f + '/');
+    }
+
+    function closeOpenNote() {
+        state.currentPath = null;
+        state.currentTitle = '';
+        state.currentBody = '';
+        titleInput.value = '';
+        editor.innerHTML = '';
+        markSaved('No file open');
+    }
+
+    async function deleteItem(note) {
+        let confirmMsg;
+        if (note.is_dir) {
+            let info = { noteCount: 0, subfolderCount: 0 };
+            try { info = await invoke('folder_info', { path: note.path }); } catch (_) {}
+            const parts = [];
+            if (info.noteCount) parts.push(`${info.noteCount} note${info.noteCount === 1 ? '' : 's'}`);
+            if (info.subfolderCount) parts.push(`${info.subfolderCount} subfolder${info.subfolderCount === 1 ? '' : 's'}`);
+            const inside = parts.length ? ` (contains ${parts.join(' and ')})` : ' (empty)';
+            confirmMsg = `Delete folder "${note.title}"${inside}? This cannot be undone.`;
+        } else {
+            confirmMsg = `Delete note "${note.title}"?`;
+        }
+        if (!await nativeConfirm(confirmMsg)) return;
+        try {
+            await invoke('delete_note', { path: note.path });
+            // Close the open note if it was deleted, OR if it lived inside a deleted folder.
+            if (state.currentPath && (
+                state.currentPath === note.path ||
+                (note.is_dir && isPathInside(state.currentPath, note.path))
+            )) {
+                closeOpenNote();
+            }
+            await refreshList();
+            toast(note.is_dir ? 'Folder deleted' : 'Note deleted');
+        } catch (e) {
+            toast('Delete failed: ' + e);
+        }
+    }
+
+    /* ============================================================
+       Formatting toolbar
+       ============================================================ */
+    function applyFormat(cmd) {
+        editor.focus();
+        switch (cmd) {
+            case 'bold': document.execCommand('bold'); break;
+            case 'italic': document.execCommand('italic'); break;
+            case 'strike': document.execCommand('strikeThrough'); break;
+            case 'h1': formatBlock('H1'); break;
+            case 'h2': formatBlock('H2'); break;
+            case 'h3': formatBlock('H3'); break;
+            case 'p': formatBlock('P'); break;
+            case 'ul': document.execCommand('insertUnorderedList'); break;
+            case 'ol': document.execCommand('insertOrderedList'); break;
+            case 'quote': formatBlock('BLOCKQUOTE'); break;
+            case 'pre': formatBlock('PRE'); break;
+            case 'code': wrapInline('code'); break;
+            case 'link': insertLink(); break;
+            case 'hr': document.execCommand('insertHorizontalRule'); break;
+            case 'image': $('image-input').click(); break;
+        }
+        markDirty();
+    }
+    function formatBlock(tag) {
+        document.execCommand('formatBlock', false, tag.toLowerCase());
+    }
+    function wrapInline(tag) {
+        const sel = window.getSelection();
+        if (!sel.rangeCount) return;
+        const range = sel.getRangeAt(0);
+        if (range.collapsed) return;
+        const el = document.createElement(tag);
+        el.appendChild(range.extractContents());
+        range.insertNode(el);
+    }
+    function insertLink() {
+        const url = prompt('URL:', 'https://');
+        if (!url) return;
+        document.execCommand('createLink', false, url);
+    }
+
+    /* ============================================================
+       Toast
+       ============================================================ */
+    let toastTimer = null;
+    function toast(msg) {
+        let el = document.querySelector('.toast');
+        if (!el) {
+            el = document.createElement('div');
+            el.className = 'toast';
+            document.body.appendChild(el);
+        }
+        el.textContent = msg;
+        el.style.display = 'block';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2500);
+    }
+
+    /* ============================================================
+       Event wiring
+       ============================================================ */
+    document.addEventListener('click', hideContextMenu);
+    ctxMenu.addEventListener('click', (e) => e.stopPropagation());
+
+    /* ============================================================
+       Menu bar
+       ============================================================ */
+    const menubar = $('menubar');
+    const menuItems = Array.from(menubar.querySelectorAll('.menu-item'));
+
+    const actions = {
+        'new': newNote,
+        'open': openExternal,
+        'save': saveCurrent,
+        'save-as': saveAsNew,
+        'new-folder': showFolderModal,
+        'export-md': () => exportAs('md'),
+        'export-noteapp': () => exportAs('noteapp'),
+        'settings': showSettingsModal,
+        'undo': () => document.execCommand('undo'),
+        'redo': () => document.execCommand('redo'),
+        'cut': () => document.execCommand('cut'),
+        'copy': () => document.execCommand('copy'),
+        'paste': () => document.execCommand('paste'),
+        'select-all': () => {
+            const sel = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(editor);
+            sel.removeAllRanges();
+            sel.addRange(range);
+        },
+        'toggle-sidebar': () => document.body.classList.toggle('hide-sidebar'),
+        'toggle-formatbar': () => document.body.classList.toggle('hide-formatbar'),
+        'about': showAboutModal,
+        'report-bug': showBugModal,
+        'view-github': () => openExternalUrl('https://github.com/StuffzEZ/NoteApp'),
+    };
+
+    function closeAllMenus() {
+        menubar.classList.remove('alt-active');
+        for (const mi of menuItems) {
+            mi.classList.remove('open');
+            mi.querySelector('.menu-dropdown').classList.add('hidden');
+        }
+    }
+    function openMenu(mi) {
+        for (const other of menuItems) {
+            if (other !== mi) {
+                other.classList.remove('open');
+                other.querySelector('.menu-dropdown').classList.add('hidden');
+            }
+        }
+        mi.classList.add('open');
+        mi.querySelector('.menu-dropdown').classList.remove('hidden');
+    }
+    function focusMenuItem(menuBtn) {
+        for (const b of menuBtn.parentElement.querySelectorAll('button')) {
+            b.classList.remove('focused');
+        }
+        menuBtn.classList.add('focused');
+    }
+
+    for (const mi of menuItems) {
+        const label = mi.querySelector('.menu-label');
+        const dropdown = mi.querySelector('.menu-dropdown');
+        label.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (mi.classList.contains('open')) closeAllMenus();
+            else openMenu(mi);
+        });
+        label.addEventListener('mouseenter', () => {
+            if (menuItems.some(x => x.classList.contains('open'))) openMenu(mi);
+        });
+        for (const btn of dropdown.querySelectorAll('button')) {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeAllMenus();
+                editor.focus();
+                const a = btn.dataset.action;
+                if (actions[a]) actions[a]();
+            });
+        }
+    }
+
+    document.addEventListener('click', () => {
+        closeAllMenus();
+        hideContextMenu();
+    });
+    menubar.addEventListener('click', (e) => e.stopPropagation());
+
+    // keyboard navigation within an open menu
+    document.addEventListener('keydown', (e) => {
+        // Alt alone -> activate menubar
+        if (e.key === 'Alt' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+            e.preventDefault();
+            menubar.classList.add('alt-active');
+            if (!menuItems.some(x => x.classList.contains('open'))) {
+                openMenu(menuItems[0]);
+                const firstBtn = menuItems[0].querySelector('.menu-dropdown button');
+                if (firstBtn) focusMenuItem(firstBtn);
+            }
+            return;
+        }
+
+        // top-level menu accelerator (Alt+F, E, V, H)
+        if (menubar.classList.contains('alt-active') && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+            const k = e.key.toLowerCase();
+            const topMatch = menuItems.find(mi => {
+                const lbl = mi.querySelector('.menu-label').textContent.trim().toLowerCase();
+                return lbl.startsWith(k);
+            });
+            if (topMatch) {
+                e.preventDefault();
+                openMenu(topMatch);
+                const firstBtn = topMatch.querySelector('.menu-dropdown button');
+                if (firstBtn) focusMenuItem(firstBtn);
+                return;
+            }
+        }
+
+        // in-menu navigation
+        const openMi = menuItems.find(x => x.classList.contains('open'));
+        if (openMi) {
+            const buttons = Array.from(openMi.querySelectorAll('.menu-dropdown button'));
+            const focused = buttons.findIndex(b => b.classList.contains('focused'));
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                const next = buttons[(focused + 1 + buttons.length) % buttons.length];
+                focusMenuItem(next);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                const next = buttons[(focused - 1 + buttons.length) % buttons.length];
+                focusMenuItem(next);
+            } else if (e.key === 'Enter') {
+                if (focused >= 0) { e.preventDefault(); buttons[focused].click(); }
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                closeAllMenus();
+                editor.focus();
+            } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+                const k = e.key.toLowerCase();
+                const match = buttons.find(b => b.dataset.accel && b.dataset.accel.toLowerCase() === k);
+                if (match) { e.preventDefault(); match.click(); }
+            }
+            return;
+        }
+
+        // global shortcuts (only when no menu is open and not alt-active)
+        if (menubar.classList.contains('alt-active')) return;
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+            const k = e.key.toLowerCase();
+            if (k === 's') { e.preventDefault(); saveCurrent(); }
+            else if (k === 'b') { e.preventDefault(); applyFormat('bold'); }
+            else if (k === 'i') { e.preventDefault(); applyFormat('italic'); }
+            else if (k === 'k') { e.preventDefault(); applyFormat('link'); }
+            else if (k === 'n') { e.preventDefault(); newNote(); }
+            else if (k === 'o') { e.preventDefault(); openExternal(); }
+            else if (k === ',') { e.preventDefault(); actions['settings'](); }
+        } else if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
+            const k = e.key.toLowerCase();
+            if (k === 's') { e.preventDefault(); saveAsNew(); }
+            else if (k === 'n') { e.preventDefault(); actions['new-folder'](); }
+            else if (k === 'b') { e.preventDefault(); actions['toggle-sidebar'](); }
+            else if (k === 'f') { e.preventDefault(); actions['toggle-formatbar'](); }
+        }
+    });
+    $('modal-cancel').addEventListener('click', () => modal.classList.add('hidden'));
+    $('modal-ok').addEventListener('click', performSave);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.add('hidden');
+    });
+    modalName.addEventListener('keydown', (e) => { if (e.key === 'Enter') performSave(); });
+    modalFolder.addEventListener('keydown', (e) => { if (e.key === 'Enter') performSave(); });
+
+    // Folder modal
+    $('folder-modal-cancel').addEventListener('click', () => folderModal.classList.add('hidden'));
+    $('folder-modal-ok').addEventListener('click', performCreateFolder);
+    folderModal.addEventListener('click', (e) => { if (e.target === folderModal) folderModal.classList.add('hidden'); });
+    folderModalPath.addEventListener('keydown', (e) => { if (e.key === 'Enter') performCreateFolder(); });
+    $('btn-new-folder').addEventListener('click', showFolderModal);
+    $('btn-new-note').addEventListener('click', newNote);
+
+    // Settings modal
+    $('settings-cancel').addEventListener('click', () => settingsModal.classList.add('hidden'));
+    $('settings-ok').addEventListener('click', performSaveSettings);
+    $('settings-ai-test').addEventListener('click', testAiConnection);
+    $('settings-ai-link').addEventListener('click', (e) => { e.preventDefault(); openExternalUrl('https://openrouter.ai/keys'); });
+    $('settings-ai-free-link').addEventListener('click', (e) => { e.preventDefault(); openExternalUrl('https://openrouter.ai/models?max_price=0'); });
+    settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) settingsModal.classList.add('hidden'); });
+
+    // About modal
+    $('about-close').addEventListener('click', () => aboutModal.classList.add('hidden'));
+    aboutModal.addEventListener('click', (e) => { if (e.target === aboutModal) aboutModal.classList.add('hidden'); });
+
+    // Bug report modal
+    $('bug-cancel').addEventListener('click', () => bugModal.classList.add('hidden'));
+    $('bug-copy').addEventListener('click', copyBugReport);
+    $('bug-open').addEventListener('click', openBugOnGitHub);
+    bugModal.addEventListener('click', (e) => { if (e.target === bugModal) bugModal.classList.add('hidden'); });
+
+    document.querySelectorAll('.formatbar button').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault()); // keep selection
+        btn.addEventListener('click', () => applyFormat(btn.dataset.fmt));
+    });
+
+    titleInput.addEventListener('input', () => { if (state.currentPath) markDirty(); });
+    editor.addEventListener('input', () => markDirty());
+
+    // paste handler: images become <img> with data URI; text becomes plain text
+    editor.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const cd = e.clipboardData || window.clipboardData;
+        if (!cd) return;
+        const items = cd.items ? Array.from(cd.items) : [];
+        const imageItem = items.find(it => it.type && it.type.startsWith('image/'));
+        if (imageItem) {
+            const file = imageItem.getAsFile();
+            if (file) {
+                insertImageFile(file);
+                return;
+            }
+        }
+        const text = cd.getData('text/plain');
+        document.execCommand('insertText', false, text);
+    });
+
+    // image upload from format-bar button
+    const imageInput = $('image-input');
+    imageInput.addEventListener('change', () => {
+        for (const f of Array.from(imageInput.files || [])) insertImageFile(f);
+        imageInput.value = '';
+    });
+
+    // drag and drop images
+    const editorWrap = editor.parentElement;
+    let dropOverlay = null;
+    function showDrop() {
+        if (dropOverlay) return;
+        editorWrap.style.position = 'relative';
+        dropOverlay = document.createElement('div');
+        dropOverlay.className = 'drop-overlay';
+        dropOverlay.textContent = 'Drop image to insert';
+        editorWrap.appendChild(dropOverlay);
+    }
+    function hideDrop() { if (dropOverlay) { dropOverlay.remove(); dropOverlay = null; } }
+    editor.addEventListener('dragover', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); showDrop(); } });
+    editor.addEventListener('dragleave', (e) => { if (e.target === editor) hideDrop(); });
+    editor.addEventListener('drop', (e) => {
+        if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        hideDrop();
+        for (const f of Array.from(e.dataTransfer.files)) {
+            if (f.type.startsWith('image/')) insertImageFile(f);
+        }
+    });
+
+    function readFileAsDataURL(file) {
+        return new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+            r.readAsDataURL(file);
+        });
+    }
+    async function insertImageFile(file) {
+        try {
+            const dataUrl = await readFileAsDataURL(file);
+            editor.focus();
+            const img = document.createElement('img');
+            img.src = dataUrl;
+            img.alt = file.name || 'image';
+            const sel = window.getSelection();
+            if (sel.rangeCount) {
+                const r = sel.getRangeAt(0);
+                r.insertNode(img);
+                r.setStartAfter(img);
+                r.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(r);
+                // add a paragraph after the image so the caret isn't stuck inside
+                const br = document.createElement('br');
+                img.after(br);
+            } else {
+                editor.appendChild(img);
+            }
+            markDirty();
+        } catch (e) {
+            toast('Image insert failed: ' + e);
+        }
+    }
+
+    // (keyboard shortcuts are handled by the menu bar keydown listener)
+
+    searchInput.addEventListener('input', () => {
+        state.search = searchInput.value.trim();
+        renderTree();
+    });
+
+    // Delete key on the sidebar tree acts on the selected row.
+    treeEl.tabIndex = 0;
+    treeEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Delete' && state.treeSelection) {
+            e.preventDefault();
+            deleteItem(state.treeSelection);
+        } else if (e.key === 'Escape') {
+            state.treeSelection = null;
+            renderTree();
+        }
+    });
+    treeEl.addEventListener('click', (e) => {
+        if (e.target === treeEl) {
+            state.treeSelection = null;
+            renderTree();
+        }
+    });
+
+    /* ============================================================
+       Boot
+       ============================================================ */
+    (async function init() {
+        try {
+            const dir = await invoke('notes_dir');
+            console.log('Notes dir:', dir);
+        } catch (_) {}
+        await loadAiSettings();
+        await refreshList();
+        // focus editor so user can just start typing
+        editor.focus();
+    })();
+    </script>
+</body>
+</html>
